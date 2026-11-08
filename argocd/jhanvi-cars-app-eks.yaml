@@ -1,0 +1,53 @@
+# Argo CD Application for Jhanvi Cars on EKS.
+#
+# Same chart and branch as argocd/jhanvi-cars-app.yaml, plus values-eks.yaml
+# (RDS, External Secrets, ALB, probes, HPA, PDB).
+#
+#   kubectl apply -f argocd/jhanvi-cars-app-eks.yaml
+#   kubectl -n argocd get application jhanvi-cars -w
+#
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: jhanvi-cars
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io/background
+spec:
+  project: default
+
+  source:
+    repoURL: https://github.com/jttadmin/jhanvi-cars-microservices.git
+    targetRevision: main
+    path: helm/jhanvi-cars
+    helm:
+      releaseName: jhanvi-cars
+      valueFiles:
+        - values.yaml
+        - values-eks.yaml
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: jhanvi-cars
+
+  # HPAs own the replica counts.
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      jsonPointers:
+        - /spec/replicas
+
+  syncPolicy:
+    automated:
+      selfHeal: true
+      prune: false   # turn on once you trust the setup
+    syncOptions:
+      - CreateNamespace=true
+      - ApplyOutOfSyncOnly=true
+      - RespectIgnoreDifferences=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m

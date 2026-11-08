@@ -1,0 +1,89 @@
+{{- /*
+AWS Load Balancer Controller: both Ingresses share ONE internet-facing ALB
+(group.name). TLS ends at the ALB with the ACM certificate; HTTP redirects to HTTPS.
+
+  https://jhanvicars.in/api/...  -> /api prefix stripped by the ALB -> api-gateway-service
+  https://jhanvicars.in/...      -> frontend (nginx serving the React build)
+
+The /api rewrite replaces the nginx `rewrite-target: /$2` and needs
+aws-load-balancer-controller v2.14.1+.
+*/ -}}
+{{- if and .Values.ingress.enabled (eq (.Values.ingress.controller | default "nginx") "alb") }}
+{{- $alb := .Values.ingress.alb }}
+{{- $hosts := .Values.ingress.hosts }}
+
+
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: jhanvi-cars-api
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "jhanvi-cars.labels" . | nindent 4 }}
+  annotations:
+    {{- include "jhanvi-cars.albCommonAnnotations" $alb | nindent 4 }}
+    alb.ingress.kubernetes.io/group.order: "10"
+    alb.ingress.kubernetes.io/healthcheck-path: /health
+    # /api        -> /
+    # /api/auth/x -> /auth/x
+    alb.ingress.kubernetes.io/transforms.api-gateway-service: >
+      [
+        {
+          "type": "url-rewrite",
+          "urlRewriteConfig": {
+            "rewrites": [
+              { "regex": "^\\/api\\/?(.*)$", "replace": "/$1" }
+            ]
+          }
+        }
+      ]
+
+spec:
+  ingressClassName: alb
+
+  rules:
+    {{- range $hosts }}
+    - host: {{ . }}
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: api-gateway-service
+                port:
+                  number: {{ $.Values.services.apiGateway.port }}
+    {{- end }}
+
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: jhanvi-cars-web
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "jhanvi-cars.labels" . | nindent 4 }}
+  annotations:
+    {{- include "jhanvi-cars.albCommonAnnotations" $alb | nindent 4 }}
+    # evaluated after the /api rule
+    alb.ingress.kubernetes.io/group.order: "20"
+    alb.ingress.kubernetes.io/healthcheck-path: /healthz
+
+spec:
+  ingressClassName: alb
+
+  rules:
+    {{- range $hosts }}
+    - host: {{ . }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port:
+                  number: 80
+    {{- end }}
+
+{{- end }}

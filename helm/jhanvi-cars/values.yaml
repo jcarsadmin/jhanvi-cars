@@ -195,6 +195,17 @@ postgres:
 ingress:
   enabled: true
   className: nginx
+  # nginx = ingress-nginx + cert-manager (kubeadm cluster, templates/ingress.yaml)
+  # alb   = AWS Load Balancer Controller + ACM (EKS, templates/ingress-alb.yaml)
+  controller: nginx
+  hosts:
+    - jhanvicars.in
+  alb:
+    groupName: jhanvi-cars
+    scheme: internet-facing
+    certificateArn: ""
+    sslPolicy: ELBSecurityPolicy-TLS13-1-2-2021-06
+    wafAclArn: ""
 
 
 secrets:
@@ -202,3 +213,50 @@ secrets:
   databaseKeys:
     default: DATABASE_URL
     auth: AUTH_DATABASE_URL
+
+
+# ---------------------------------------------------------------------------
+# Production features. All off here, so the kubeadm deployment is unchanged;
+# values-eks.yaml turns them on.
+# ---------------------------------------------------------------------------
+
+frontend:
+  replicas: 1
+
+# Readiness (HTTP), liveness/startup (TCP), preStop drain, no privilege escalation
+probes:
+  enabled: false
+  path: /health
+
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+
+topologySpread:
+  enabled: false
+
+# Pod Security Standard enforced on the namespace ("" = no label)
+podSecurity:
+  enforce: ""
+
+# Amazon RDS instead of the in-cluster Postgres StatefulSet (set postgres.enabled: false)
+externalDatabase:
+  enabled: false
+  host: ""
+  # Secrets Manager ARN of the RDS-managed master secret (terraform output rds_master_secret_arn)
+  masterSecretKey: ""
+  # Kubernetes Secret External Secrets builds from it (used only by the db-init Job)
+  masterSecretName: jhanvi-cars-db-master
+
+# Build secrets.existingSecret from AWS Secrets Manager instead of creating it by hand
+externalSecrets:
+  enabled: false
+  secretStore: aws-secrets-manager
+  appSecretKey: jhanvi-cars/prod/app
+  refreshInterval: 1h

@@ -4,3 +4,8 @@ metadata:
   name: {{ .Values.global.namespace }}
   labels:
     {{- include "jhanvi-cars.labels" . | nindent 4 }}
+    {{- with .Values.podSecurity.enforce }}
+    pod-security.kubernetes.io/enforce: {{ . }}
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted
+    {{- end }}

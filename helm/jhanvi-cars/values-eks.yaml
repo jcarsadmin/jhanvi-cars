@@ -1,11 +1,57 @@
-# Copy to helm/jhanvi-cars/values-eks.yaml in jhanvi-cars-microservices.
-# Argo CD on EKS layers this on top of values.yaml, so GitHub Actions
-# keeps bumping image tags in values.yaml exactly as it does today.
+# EKS production overlay. Argo CD layers this on top of values.yaml
+# (argocd/jhanvi-cars-app-eks.yaml), so GitHub Actions keeps bumping image
+# tags in values.yaml exactly as it does today.
+#
+# Fill the three REPLACE_ME values from `terraform output` in infra/terraform/20-eks.
 
+# --- Database: Amazon RDS PostgreSQL 16 (Multi-AZ) ---------------------------
 postgres:
-  storage:
-    storageClass: gp3   # EBS gp3 (kubeadm used local-path)
-    size: 20Gi
+  enabled: false          # no in-cluster StatefulSet
 
+externalDatabase:
+  enabled: true
+  host: REPLACE_ME.ap-south-1.rds.amazonaws.com                                  # rds_endpoint
+  masterSecretKey: arn:aws:secretsmanager:ap-south-1:111122223333:secret:REPLACE_ME # rds_master_secret_arn
+
+# --- Secrets: AWS Secrets Manager -> External Secrets -> jhanvi-cars-secrets ---
+externalSecrets:
+  enabled: true
+  appSecretKey: jhanvi-cars/prod/app
+
+# --- Ingress: one ALB, TLS with ACM, /api rewrite on the ALB --------------------
 ingress:
-  className: nginx
+  enabled: true
+  className: alb
+  controller: alb
+  hosts:
+    - jhanvicars.in
+    - www.jhanvicars.in
+  alb:
+    groupName: jhanvi-cars
+    scheme: internet-facing
+    certificateArn: arn:aws:acm:ap-south-1:111122223333:certificate/REPLACE_ME      # acm_certificate_arn
+    wafAclArn: ""         # optional: AWS WAF web ACL ARN
+
+# --- Availability ---------------------------------------------------------------
+probes:
+  enabled: true
+
+topologySpread:
+  enabled: true           # spread replicas over 3 AZs and nodes
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+autoscaling:
+  enabled: true           # replicas are set by the HPA (min 2 per service)
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+
+podSecurity:
+  enforce: baseline       # warn/audit at "restricted"
+
+# --- Memcached stays in-cluster (cache only, safe to lose) ----------------------
+memcached:
+  enabled: true

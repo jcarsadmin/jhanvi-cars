@@ -1,0 +1,29 @@
+# cp terraform.tfvars.example terraform.tfvars   (terraform.tfvars is git-ignored)
+
+sso_region          = "ap-south-1"
+workload_account_id = "111122223333" # the account that will run EKS
+
+# true  = Identity Center built-in directory (groups + users created here)
+# false = groups come from Google Workspace / Entra ID / Okta (SCIM); looked up by name
+create_groups = true
+
+users = {
+  srinivas = {
+    given_name  = "Srinivas"
+    family_name = "Bhumaji"
+    email       = "srinivas@example.com"
+    access      = "admin"
+  }
+  dev1 = {
+    given_name  = "Dev"
+    family_name = "One"
+    email       = "dev1@example.com"
+    access      = "edit"
+  }
+  support1 = {
+    given_name  = "Support"
+    family_name = "One"
+    email       = "support1@example.com"
+    access      = "view"
+  }
+}

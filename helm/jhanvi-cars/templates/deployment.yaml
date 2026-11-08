@@ -29,7 +29,9 @@ metadata:
     argocd.argoproj.io/sync-wave: "2"
 
 spec:
+  {{- if not $root.Values.autoscaling.enabled }}
   replicas: {{ $service.replicas }}
+  {{- end }}
 
   selector:
     matchLabels:
@@ -41,6 +43,27 @@ spec:
         app: {{ $name | kebabcase }}
 
     spec:
+      {{- if $root.Values.topologySpread.enabled }}
+      # Replicas on different AZs and nodes, so one AZ/node failure never takes a service down
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: {{ $name | kebabcase }}
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: {{ $name | kebabcase }}
+      {{- end }}
+
+      {{- if $root.Values.probes.enabled }}
+      terminationGracePeriodSeconds: 40
+      {{- end }}
+
       containers:
         - name: {{ $name | kebabcase }}
 
@@ -90,6 +113,47 @@ spec:
             limits:
               cpu: {{ $service.resources.limits.cpu }}
               memory: {{ $service.resources.limits.memory }}
+
+          {{- if $root.Values.probes.enabled }}
+
+          # Node images already run as appuser (non-root). runAsNonRoot is left out
+          # because USER is a name, not a UID, and the kubelet would refuse to start them.
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+
+          # Startup: allow up to 2 minutes for the DB connection on first boot.
+          startupProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 5
+            failureThreshold: 24
+
+          # Readiness: /health (several services check the DB here) -> pulled
+          # out of the load balancer while unhealthy, but NOT restarted.
+          readinessProbe:
+            httpGet:
+              path: {{ $root.Values.probes.path }}
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+
+          # Liveness: only "is the process listening" — a DB outage must not
+          # restart every pod in the cluster.
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 20
+            failureThreshold: 3
+
+          # Give the ALB time to deregister the pod before it stops.
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "10"]
+          {{- end }}
 
 ---
 {{- end }}

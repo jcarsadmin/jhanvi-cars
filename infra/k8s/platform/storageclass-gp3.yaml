@@ -1,0 +1,15 @@
+# Default StorageClass for EBS gp3 (encrypted). Used by any PVC that doesn't name a class.
+#   kubectl apply -f infra/k8s/platform/storageclass-gp3.yaml
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: gp3
+  annotations:
+    storageclass.kubernetes.io/is-default-class: "true"
+provisioner: ebs.csi.aws.com
+parameters:
+  type: gp3
+  encrypted: "true"
+volumeBindingMode: WaitForFirstConsumer # create the volume in the AZ where the pod lands
+allowVolumeExpansion: true
+reclaimPolicy: Retain

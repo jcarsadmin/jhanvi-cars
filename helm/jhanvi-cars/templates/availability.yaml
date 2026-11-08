@@ -1,0 +1,69 @@
+{{- /*
+PodDisruptionBudgets and HorizontalPodAutoscalers for every app Deployment + frontend.
+Off by default (values.yaml); on in values-eks.yaml.
+
+  PDB  keeps at least minAvailable pods up during node drains and upgrades.
+  HPA  scales on CPU (needs metrics-server; the EKS add-on is installed by Terraform).
+       With HPA on, the Deployments leave out `replicas`, so Argo CD self-heal
+       doesn't fight the autoscaler.
+*/ -}}
+{{- $root := . -}}
+{{- $apps := list -}}
+{{- range $name, $service := .Values.services -}}
+{{- if $service.enabled -}}
+{{- $apps = append $apps ($name | kebabcase) -}}
+{{- end -}}
+{{- end -}}
+{{- if .Values.images.frontend -}}
+{{- $apps = append $apps "frontend" -}}
+{{- end -}}
+
+{{- if .Values.podDisruptionBudget.enabled }}
+{{- range $app := $apps }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $app }}
+  namespace: {{ $root.Values.global.namespace }}
+  labels:
+    {{- include "jhanvi-cars.labels" $root | nindent 4 }}
+    app: {{ $app }}
+spec:
+  minAvailable: {{ $root.Values.podDisruptionBudget.minAvailable }}
+  selector:
+    matchLabels:
+      app: {{ $app }}
+{{- end }}
+{{- end }}
+
+{{- if .Values.autoscaling.enabled }}
+{{- range $app := $apps }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ $app }}
+  namespace: {{ $root.Values.global.namespace }}
+  labels:
+    {{- include "jhanvi-cars.labels" $root | nindent 4 }}
+    app: {{ $app }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ $app }}
+  minReplicas: {{ $root.Values.autoscaling.minReplicas }}
+  maxReplicas: {{ $root.Values.autoscaling.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ $root.Values.autoscaling.targetCPUUtilizationPercentage }}
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300
+{{- end }}
+{{- end }}

@@ -44,3 +44,12 @@ scripts/fix_nginx_bookings.py
 
 # Timestamped local backups
 *.bak_*
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+tf.plan
+crash.log
