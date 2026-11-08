@@ -23,7 +23,7 @@ module "eks" {
 
   # Control-plane logs to CloudWatch: who did what (audit), who logged in (authenticator).
   enabled_log_types                      = ["api", "audit", "authenticator", "controllerManager", "scheduler"]
-  cloudwatch_log_group_retention_in_days = 90
+  cloudwatch_log_group_retention_in_days = var.log_retention_days
 
   # Kubernetes Secrets are envelope-encrypted with a KMS key the module creates.
   # (enabled by default; listed here so it is explicit)
@@ -70,7 +70,7 @@ module "eks" {
     general = {
       ami_type       = "AL2023_x86_64_STANDARD"
       instance_types = var.node_instance_types
-      capacity_type  = "ON_DEMAND"
+      capacity_type  = var.node_capacity_type
 
       min_size     = var.node_group_size.min
       desired_size = var.node_group_size.desired
@@ -100,6 +100,20 @@ module "eks" {
       labels = {
         "jhanvi.in/pool" = "general"
       }
+
+      # Cap pods per node so kubelet's memory reservation stays small on 4 GiB nodes.
+      cloudinit_pre_nodeadm = [{
+        content_type = "application/node.eks.aws"
+        content      = <<-EOT
+          ---
+          apiVersion: node.eks.aws/v1alpha1
+          kind: NodeConfig
+          spec:
+            kubelet:
+              config:
+                maxPods: ${var.node_max_pods}
+        EOT
+      }]
 
       # SSM Session Manager instead of SSH keys.
       iam_role_additional_policies = {

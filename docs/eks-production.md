@@ -24,7 +24,7 @@ this repo, exactly as today. PostgreSQL moves to Multi-AZ RDS, and secrets move 
 | Path | What it creates |
 | --- | --- |
 | `infra/terraform/10-identity-center` | SSO groups, permission sets `JhanviEKSAdmin` / `JhanviEKSEdit` / `JhanviEKSView`, assignments to the workload account |
-| `infra/terraform/20-eks` | VPC (3 AZ, NAT per AZ, VPC endpoints, flow logs), EKS + managed node group, add-ons, **access entries for the SSO roles**, Pod Identity roles, RDS, Secrets Manager secret, ACM certificate |
+| `infra/terraform/20-eks` | VPC (3 AZ, NAT per AZ, VPC endpoints, flow logs), EKS + managed node group (t3a.medium / t3.medium), add-ons, **access entries for the SSO roles**, Pod Identity roles, RDS, Secrets Manager secret, ACM certificate |
 | `infra/terraform/30-platform` | Helm: AWS Load Balancer Controller, Cluster Autoscaler, External Secrets Operator, Argo CD |
 | `infra/k8s/platform` | Default `gp3` StorageClass, `ClusterSecretStore` |
 | `helm/jhanvi-cars/values-eks.yaml` | EKS overlay: RDS, External Secrets, ALB Ingress, probes, HPA, PDB, AZ spread, Pod Security |
@@ -295,13 +295,65 @@ off creator admin).
 
 ---
 
+## Running on AWS free credits
+
+The production settings cost roughly $450–500/month, mostly for things that run around the clock
+whether or not anyone uses the app: the EKS control plane, NAT gateways, interface endpoints and
+Multi-AZ RDS. On free credits (up to $200 for new accounts), use **credits mode**. It's the same
+architecture (SSO access levels, ALB, RDS, External Secrets, Argo CD) with those parts turned down.
+
+```bash
+cd infra/terraform/20-eks
+cp budget.tfvars.example terraform.tfvars    # set public_api_cidrs, budget_alert_email
+```
+
+| Item | Production | Credits mode | Approx. saving / month |
+| --- | --- | --- | --- |
+| NAT gateways | 3 (one per AZ) | 1 | ~$80 |
+| Interface endpoints (STS, ECR, Secrets Manager) | 4 × 3 AZs | off (traffic uses the NAT) | ~$90 |
+| Nodes | 3 × t3a.medium On-Demand | 3 × Spot (t3a/t3 medium/large) | ~$35 |
+| RDS | db.t4g.medium Multi-AZ | db.t4g.small single-AZ, deletable | ~$70 |
+| Flow logs / log retention | on / 90 days | off / 7 days | ~$5–10 |
+| Budget alerts | — | email at 50/80/100% | — |
+
+That leaves about **$160–180/month** if it runs 24×7. The $73 EKS control plane is the floor; nothing
+can switch it off except deleting the cluster. So the biggest saving is **only running it while you
+work on it**: Terraform rebuilds everything in about 25 minutes. At 4 hours a day, the cost is about $30/month.
+
+### Tear down after a session (in this order)
+
+The ALB is created by the Load Balancer Controller, not by Terraform. Delete the app first, or the
+ALB and its security groups are left behind and block the VPC from being deleted.
+
+```bash
+kubectl -n argocd delete application jhanvi-cars                 # removes Ingress -> ALB
+kubectl -n jhanvi-cars get ingress                               # wait until empty
+aws elbv2 describe-load-balancers --query 'LoadBalancers[?contains(LoadBalancerName, `jhanvicar`)].LoadBalancerName'   # wait until []
+
+cd infra/terraform/30-platform && terraform destroy
+cd ../20-eks && terraform destroy          # credits mode: RDS has no deletion protection
+# Keep 10-identity-center: SSO groups and permission sets cost nothing.
+```
+
+Next session: `terraform apply` in `20-eks` and `30-platform`, the two `kubectl apply -f infra/k8s/platform/...`
+manifests, then `kubectl apply -f argocd/jhanvi-cars-app-eks.yaml`. The RDS endpoint and the ACM ARN
+stay the same only if you keep those resources, so re-check `values-eks.yaml` after a full rebuild.
+In credits mode RDS is destroyed with no final snapshot, so the data goes too. Keep a `pg_dump` if
+you need it.
+
+### Free-plan accounts
+
+On the AWS **Free plan**, nothing is charged, but the account closes when the credits run out or after
+6 months, and some services are limited. On the **Paid plan**, credits are used first and then normal
+billing starts, so set `budget_alert_email`. Check what's left under Billing → Credits.
+
 ## Day-2 operations
 
 - **Upgrades** (one minor version at a time): `aws eks list-insights --cluster-name jhanvi-cars-prod`,
   fix findings, bump `kubernetes_version` in `20-eks`, apply (control plane, then add-ons, then the node
   group rolls one node at a time and respects the PDBs). Bump `cluster_autoscaler_image_tag` to match.
 - **Scaling**: the HPA scales each service from 2 to 6 pods on CPU. Cluster Autoscaler adds nodes (3–9)
-  when pods are Pending.
+  when pods are Pending. Each node runs up to 35 pods (`node_max_pods`).
 - **Secrets rotation**: update `jhanvi-cars/prod/app` in Secrets Manager. External Secrets refreshes
   within 1 h (or right away: `kubectl -n jhanvi-cars annotate externalsecret jhanvi-cars-secrets force-sync=$(date +%s) --overwrite`),
   then `kubectl -n jhanvi-cars rollout restart deploy`.
@@ -309,7 +361,11 @@ off creator admin).
   kubectl call carries the SSO user's email.
 - **Backups**: RDS keeps 14 days of point-in-time recovery, plus a final snapshot on delete. Deletion
   protection is on.
-- **Cost**: roughly 3× m6i.large, 3 NAT gateways, Multi-AZ db.t4g.medium, 1 ALB and 4 interface
+- **Cost**: see "Running on AWS free credits" above for a full breakdown. Nodes: 3× t3a.medium (about $0.025/h each On-Demand in ap-south-1, vs $0.045 for
+  t3.medium and $0.101 for m6i.large), 3 NAT gateways, Multi-AZ db.t4g.medium, 1 ALB and 4 interface
+  endpoints. t3/t3a are burstable and run in *unlimited* mode: sustained CPU above the 20% baseline
+  per vCPU is billed as surplus credits. If the nodes stay busy (CloudWatch `CPUSurplusCreditsCharged`),
+  move to `m6a.large`/`m6i.large`. For non-prod, set `db_multi_az = false` and `node_group_size.min = 2`.
   endpoints. For non-prod, set `db_multi_az = false` and `node_group_size.min = 2`.
 
 ## Next improvements

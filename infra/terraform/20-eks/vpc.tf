@@ -26,8 +26,8 @@ module "vpc" {
   private_subnets  = [for i in range(3) : cidrsubnet(var.vpc_cidr, 3, i + 1)]
 
   enable_nat_gateway     = true
-  one_nat_gateway_per_az = true # no single point of failure for egress
-  single_nat_gateway     = false
+  one_nat_gateway_per_az = !var.single_nat_gateway # prod: no single point of failure for egress
+  single_nat_gateway     = var.single_nat_gateway
 
   enable_dns_hostnames = true
   enable_dns_support   = true
@@ -44,9 +44,9 @@ module "vpc" {
   }
 
   # VPC flow logs for security investigations.
-  enable_flow_log                                 = true
-  create_flow_log_cloudwatch_log_group            = true
-  create_flow_log_cloudwatch_iam_role             = true
+  enable_flow_log                                 = var.enable_flow_logs
+  create_flow_log_cloudwatch_log_group            = var.enable_flow_logs
+  create_flow_log_cloudwatch_iam_role             = var.enable_flow_logs
   flow_log_cloudwatch_log_group_retention_in_days = 30
 }
 
@@ -58,7 +58,7 @@ module "vpc_endpoints" {
 
   vpc_id = module.vpc.vpc_id
 
-  create_security_group      = true
+  create_security_group      = var.enable_interface_endpoints
   security_group_name_prefix = "${var.cluster_name}-vpce-"
   security_group_rules = {
     https_from_vpc = {
@@ -67,31 +67,36 @@ module "vpc_endpoints" {
     }
   }
 
-  endpoints = {
-    s3 = {
-      service         = "s3"
-      service_type    = "Gateway"
-      route_table_ids = module.vpc.private_route_table_ids
-    }
-    sts = {
-      service             = "sts"
-      private_dns_enabled = true
-      subnet_ids          = module.vpc.private_subnets
-    }
-    ecr_api = {
-      service             = "ecr.api"
-      private_dns_enabled = true
-      subnet_ids          = module.vpc.private_subnets
-    }
-    ecr_dkr = {
-      service             = "ecr.dkr"
-      private_dns_enabled = true
-      subnet_ids          = module.vpc.private_subnets
-    }
-    secretsmanager = {
-      service             = "secretsmanager"
-      private_dns_enabled = true
-      subnet_ids          = module.vpc.private_subnets
-    }
-  }
+  endpoints = merge(
+    {
+      # Free: S3 traffic (ECR image layers live in S3) skips the NAT gateway.
+      s3 = {
+        service         = "s3"
+        service_type    = "Gateway"
+        route_table_ids = module.vpc.private_route_table_ids
+      }
+    },
+    var.enable_interface_endpoints ? {
+      sts = {
+        service             = "sts"
+        private_dns_enabled = true
+        subnet_ids          = module.vpc.private_subnets
+      }
+      ecr_api = {
+        service             = "ecr.api"
+        private_dns_enabled = true
+        subnet_ids          = module.vpc.private_subnets
+      }
+      ecr_dkr = {
+        service             = "ecr.dkr"
+        private_dns_enabled = true
+        subnet_ids          = module.vpc.private_subnets
+      }
+      secretsmanager = {
+        service             = "secretsmanager"
+        private_dns_enabled = true
+        subnet_ids          = module.vpc.private_subnets
+      }
+    } : {}
+  )
 }

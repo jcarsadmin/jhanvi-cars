@@ -30,8 +30,23 @@ variable "public_api_cidrs" {
 }
 
 variable "node_instance_types" {
-  type    = list(string)
-  default = ["m6i.large", "m5.large"]
+  description = <<-EOT
+    Tried in this order (On-Demand). t3a.medium (AMD, 2 vCPU / 4 GiB) is about 45% cheaper
+    than t3.medium in ap-south-1; t3.medium is the fallback if t3a capacity runs out.
+    Both are x86_64, so the existing Docker Hub images run unchanged.
+  EOT
+  type        = list(string)
+  default     = ["t3a.medium", "t3.medium"]
+}
+
+variable "node_max_pods" {
+  description = <<-EOT
+    Pods per node. With prefix delegation EKS would allow 110, but the kubelet reserves
+    memory per possible pod (~11 MiB each), which on a 4 GiB node leaves little for apps.
+    35 fits what a t3(a).medium can really run.
+  EOT
+  type        = number
+  default     = 35
 }
 
 variable "node_group_size" {
@@ -97,4 +112,65 @@ variable "db_allocated_storage" {
 variable "db_multi_az" {
   type    = bool
   default = true
+}
+
+# ---------------------------------------------------------------------------
+# Cost switches. Defaults = production. budget.tfvars.example flips them for
+# AWS free credits / learning (see docs/eks-production.md "Running on credits").
+# ---------------------------------------------------------------------------
+
+variable "single_nat_gateway" {
+  description = "true = one NAT gateway for all AZs (~$41/mo) instead of one per AZ (~$123/mo). Egress depends on one AZ."
+  type        = bool
+  default     = false
+}
+
+variable "enable_interface_endpoints" {
+  description = "STS, ECR, Secrets Manager interface endpoints (~$90/mo for 4 × 3 AZs). The S3 gateway endpoint is free and always on."
+  type        = bool
+  default     = true
+}
+
+variable "enable_flow_logs" {
+  type    = bool
+  default = true
+}
+
+variable "log_retention_days" {
+  description = "CloudWatch retention for control-plane logs."
+  type        = number
+  default     = 90
+}
+
+variable "node_capacity_type" {
+  description = "ON_DEMAND or SPOT. Spot is ~65% cheaper; nodes can be reclaimed with 2 minutes' notice."
+  type        = string
+  default     = "ON_DEMAND"
+
+  validation {
+    condition     = contains(["ON_DEMAND", "SPOT"], var.node_capacity_type)
+    error_message = "node_capacity_type must be ON_DEMAND or SPOT."
+  }
+}
+
+variable "db_deletion_protection" {
+  description = "false lets `terraform destroy` remove RDS (needed if you tear the lab down every night)."
+  type        = bool
+  default     = true
+}
+
+variable "db_skip_final_snapshot" {
+  type    = bool
+  default = false
+}
+
+variable "budget_alert_email" {
+  description = "Email for AWS Budgets alerts at 50/80/100% of monthly_budget_usd. Empty = no budget."
+  type        = string
+  default     = ""
+}
+
+variable "monthly_budget_usd" {
+  type    = number
+  default = 100
 }

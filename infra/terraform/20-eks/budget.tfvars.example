@@ -1,0 +1,37 @@
+# Low-cost "credits" mode for AWS free credits / learning.
+#   cp budget.tfvars.example terraform.tfvars   (then set public_api_cidrs etc.)
+# Same architecture as production (SSO access, ALB, RDS, External Secrets, Argo CD),
+# with the expensive always-on parts turned down. Roughly $160-180/month if left
+# running 24x7; far less if you `terraform destroy` after each lab session.
+
+region             = "ap-south-1"
+cluster_name       = "jhanvi-cars-prod"
+kubernetes_version = "1.36"
+public_api_cidrs   = ["203.0.113.10/32"] # your IP: curl -s https://checkip.amazonaws.com
+
+# Network: 1 NAT gateway instead of 3, no interface endpoints, no flow logs
+single_nat_gateway         = true
+enable_interface_endpoints = false
+enable_flow_logs           = false
+log_retention_days         = 7
+
+# Nodes: 3 Spot t3a/t3 (all Nitro, so prefix delegation works). Diversified types
+# make Spot interruptions rarer. 3 nodes = one per AZ, enough for 2 replicas of everything.
+node_capacity_type  = "SPOT"
+node_instance_types = ["t3a.medium", "t3.medium", "t3a.large", "t3.large"]
+node_group_size     = { min = 3, desired = 3, max = 4 }
+
+# Database: single AZ, easy to destroy. Not db.t4g.micro: its ~80 max connections
+# are less than 7 services x 2 pods x knex pool (up to 10) can open under load.
+db_instance_class      = "db.t4g.small"
+db_allocated_storage   = 20
+db_multi_az            = false
+db_deletion_protection = false
+db_skip_final_snapshot = true
+
+# Email alerts at 50/80/100% of the budget
+budget_alert_email = "you@example.com"
+monthly_budget_usd = 60
+
+domain_name     = "jhanvicars.in"
+route53_zone_id = ""
