@@ -1,0 +1,11 @@
+# Copy to helm/jhanvi-cars/values-eks.yaml in jhanvi-cars-microservices.
+# Argo CD on EKS layers this on top of values.yaml, so GitHub Actions
+# keeps bumping image tags in values.yaml exactly as it does today.
+
+postgres:
+  storage:
+    storageClass: gp3   # EBS gp3 (kubeadm used local-path)
+    size: 20Gi
+
+ingress:
+  className: nginx
