@@ -29,6 +29,10 @@ db_multi_az            = false
 db_deletion_protection = false
 db_skip_final_snapshot = true
 
+# Daily destroy/rebuild: delete the app secret immediately so the name is free next time.
+# You re-run step 4 (put-secret-value) after each rebuild.
+secret_recovery_window_days = 0
+
 # Email alerts at 50/80/100% of the budget
 budget_alert_email = "you@example.com"
 monthly_budget_usd = 60

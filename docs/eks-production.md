@@ -335,7 +335,7 @@ cd ../20-eks && terraform destroy          # credits mode: RDS has no deletion p
 # Keep 10-identity-center: SSO groups and permission sets cost nothing.
 ```
 
-Next session: `terraform apply` in `20-eks` and `30-platform`, the two `kubectl apply -f infra/k8s/platform/...`
+Next session: `terraform apply` in `20-eks`, put the app secret back (step 4; credits mode deletes it immediately, `secret_recovery_window_days = 0`), `terraform apply` in `30-platform`, the two `kubectl apply -f infra/k8s/platform/...`
 manifests, then `kubectl apply -f argocd/jhanvi-cars-app-eks.yaml`. The RDS endpoint and the ACM ARN
 stay the same only if you keep those resources, so re-check `values-eks.yaml` after a full rebuild.
 In credits mode RDS is destroyed with no final snapshot, so the data goes too. Keep a `pg_dump` if

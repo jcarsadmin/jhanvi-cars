@@ -174,3 +174,9 @@ variable "monthly_budget_usd" {
   type    = number
   default = 100
 }
+
+variable "secret_recovery_window_days" {
+  description = "Days Secrets Manager keeps a deleted secret. 0 = immediate (needed for daily destroy/rebuild); 7-30 for prod."
+  type        = number
+  default     = 30
+}

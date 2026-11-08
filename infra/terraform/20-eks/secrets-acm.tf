@@ -10,7 +10,9 @@ resource "aws_secretsmanager_secret" "app" {
   name        = "jhanvi-cars/${var.environment}/app"
   description = "Jhanvi Cars app secrets (JSON). Synced to the jhanvi-cars-secrets Kubernetes Secret."
 
-  recovery_window_in_days = 30
+  # 0 = delete immediately on destroy, so the same name can be re-created on the next
+  # apply. With 30, the name stays reserved for 30 days and a rebuild fails.
+  recovery_window_in_days = var.secret_recovery_window_days
 }
 
 # ----------------------------------------------------------- TLS certificate --
