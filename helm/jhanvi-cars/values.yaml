@@ -168,11 +168,25 @@ services:
         memory: 512Mi
 
 
-memcached:
+# Cache for vehicle-service (templates/redis.yaml). In-cluster, no persistence.
+redis:
   enabled: true
-  host: memcached
-  port: 11211
+  image:
+    repository: redis
+    tag: "7.4-alpine"
+  maxMemory: 128mb
   ttlSeconds: 60
+
+
+# Message broker for notifications: auth-service and booking-service publish,
+# notification-service consumes. The Kafka cluster itself is platform infrastructure
+# (Strimzi, infra/k8s/platform/kafka.yaml), shared by everything in the cluster.
+#   transport: kafka -> publish to Kafka; http -> POST to notification-service directly
+kafka:
+  brokers: "jhanvi-kafka-kafka-bootstrap.kafka.svc:9092"
+  notificationsTopic: notification-requests
+notifications:
+  transport: http
 
 
 postgres:

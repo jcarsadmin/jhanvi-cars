@@ -1,0 +1,88 @@
+# Kafka for Jhanvi Cars: one KRaft node (controller + broker), managed by the Strimzi
+# operator (infra/terraform/30-platform installs it into namespace "kafka").
+#
+#   kubectl apply -f infra/k8s/platform/kafka.yaml        (infra/scripts/up.sh does this)
+#   kubectl -n kafka wait kafka/jhanvi-kafka --for=condition=Ready --timeout=10m
+#
+# Bootstrap address for clients:  jhanvi-kafka-kafka-bootstrap.kafka.svc:9092  (plain, in-cluster)
+#
+# Sized for practice on 8 GiB nodes: ~1 GiB for the broker, ~256 MiB for the topic operator.
+# Storage is ephemeral (pod-local): messages survive pod restarts of the apps, but not a
+# restart of the Kafka pod itself or down.sh. For production: 3 nodes, replication factor 3,
+# min.insync.replicas 2, and persistent-claim storage (gp3), or Amazon MSK.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaNodePool
+metadata:
+  name: dual-role
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: jhanvi-kafka
+spec:
+  replicas: 1
+  roles:
+    - controller
+    - broker
+  storage:
+    type: jbod
+    volumes:
+      - id: 0
+        type: ephemeral
+        sizeLimit: 5Gi
+        kraftMetadata: shared
+  resources:
+    requests:
+      cpu: 200m
+      memory: 1Gi
+    limits:
+      memory: 1Gi
+  jvmOptions:
+    "-Xms": 512m
+    "-Xmx": 512m
+---
+apiVersion: kafka.strimzi.io/v1
+kind: Kafka
+metadata:
+  name: jhanvi-kafka
+  namespace: kafka
+spec:
+  kafka:
+    version: 4.3.2
+    metadataVersion: 4.3-IV0
+    listeners:
+      - name: plain
+        port: 9092
+        type: internal
+        tls: false
+    config:
+      # Single node: everything has one replica
+      offsets.topic.replication.factor: 1
+      transaction.state.log.replication.factor: 1
+      transaction.state.log.min.isr: 1
+      default.replication.factor: 1
+      min.insync.replicas: 1
+      auto.create.topics.enable: false   # topics come from KafkaTopic resources only
+  entityOperator:
+    topicOperator:
+      resources:
+        requests:
+          cpu: 50m
+          memory: 256Mi
+        limits:
+          memory: 256Mi
+---
+# Notification requests: published by auth-service and booking-service,
+# consumed by notification-service (consumer group "notification-service").
+# Message key = idempotencyKey, so retries of one notification keep their order.
+apiVersion: kafka.strimzi.io/v1
+kind: KafkaTopic
+metadata:
+  name: notification-requests
+  namespace: kafka
+  labels:
+    strimzi.io/cluster: jhanvi-kafka
+spec:
+  partitions: 3
+  replicas: 1
+  config:
+    retention.ms: 604800000      # 7 days
+    cleanup.policy: delete

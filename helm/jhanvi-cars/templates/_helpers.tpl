@@ -19,7 +19,7 @@ Service name
 Deploy layer filter. Returns "true" when a resource in <layer> should be rendered.
   deploy.layer: all   -> everything (plain helm / helm template)
   deploy.layer: init  -> Namespace, ConfigMaps, ExternalSecrets, RDS Service + db-init Job
-  deploy.layer: pre   -> Postgres (in-cluster), Memcached, Services, Ingress, migration Jobs
+  deploy.layer: pre   -> Postgres (in-cluster), Redis, Services, Ingress, migration Jobs
   deploy.layer: apps  -> app Deployments, PDBs, HPAs
 Spinnaker bakes and deploys the chart three times (init, pre, apps) and waits after each,
 so secrets and DB roles exist before migrations, and migrations finish before pods roll.

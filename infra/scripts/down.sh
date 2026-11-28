@@ -22,6 +22,7 @@ if [ -n "$CLUSTER" ] && aws eks describe-cluster --name "$CLUSTER" --region "$RE
   # run: the ALB (Ingresses), its DNS records (external-dns) and EBS volumes (PVCs).
   step "1/4  Delete the app and Spinnaker (ALB, DNS records, EBS volumes)"
   kubectl delete namespace jhanvi-cars spinnaker --ignore-not-found --wait=true --timeout=10m || true
+  kubectl delete -f "$ROOT/infra/k8s/platform/kafka.yaml" --ignore-not-found --wait=true --timeout=5m || true
 
   echo "Waiting for the ALB to be deleted..."
   for _ in $(seq 1 60); do

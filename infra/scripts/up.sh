@@ -28,14 +28,19 @@ tf_apply "$TF/20-eks"
 CLUSTER=$(terraform -chdir="$TF/20-eks" output -raw cluster_name)
 REGION=$(terraform -chdir="$TF/20-eks" output -raw region)
 
-step "2/6  Controllers: ALB, autoscaler, External Secrets, external-dns  (terraform 30-platform)"
+step "2/6  Controllers: ALB, autoscaler, External Secrets, external-dns, Strimzi  (terraform 30-platform)"
 tf_apply "$TF/30-platform"
 
-step "3/6  kubectl access, gp3 storage class, Secrets Manager store"
+step "3/6  kubectl access, gp3 storage class, Secrets Manager store, Kafka"
 aws eks update-kubeconfig --region "$REGION" --name "$CLUSTER" >/dev/null
 kubectl apply -f "$ROOT/infra/k8s/platform/storageclass-gp3.yaml"
 kubectl apply -f "$ROOT/infra/k8s/platform/cluster-secret-store.yaml"
 kubectl wait --for=condition=Ready clustersecretstore/aws-secrets-manager --timeout=120s
+
+echo "Kafka (Strimzi, 1 KRaft node) ..."
+kubectl apply -f "$ROOT/infra/k8s/platform/kafka.yaml"
+kubectl -n kafka wait kafka/jhanvi-kafka --for=condition=Ready --timeout=10m
+kubectl -n kafka wait kafkatopic/notification-requests --for=condition=Ready --timeout=2m
 
 step "4/6  Spinnaker ($MODE)"
 kubectl apply -k "$ROOT/spinnaker/kustomize/overlays/$MODE"

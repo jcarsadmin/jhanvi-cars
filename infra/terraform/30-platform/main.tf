@@ -6,6 +6,7 @@
 #   cluster-autoscaler            adds/removes nodes in the managed node group
 #   external-secrets              AWS Secrets Manager -> Kubernetes Secrets
 #   external-dns                  Route 53 records for the Ingress hosts -> ALB
+#   strimzi                       Kafka operator (cluster: infra/k8s/platform/kafka.yaml)
 #
 # Spinnaker itself is installed with kubectl apply -k spinnaker/kustomize/overlays/<mode>.
 #
@@ -168,4 +169,33 @@ resource "helm_release" "external_dns" {
   })]
 
   depends_on = [helm_release.aws_load_balancer_controller]
+}
+
+# ------------------------------------------------------ Strimzi (Kafka) ------
+# The operator only. The Kafka cluster and topics are Kubernetes resources in
+# infra/k8s/platform/kafka.yaml (applied by infra/scripts/up.sh), because their CRDs
+# don't exist until this release is installed.
+
+resource "helm_release" "strimzi" {
+  name             = "strimzi"
+  namespace        = "kafka"
+  create_namespace = true
+  repository       = "oci://quay.io/strimzi-helm"
+  chart            = "strimzi-kafka-operator"
+  version          = var.strimzi_version
+
+  values = [yamlencode({
+    # Watch only its own namespace, where the Kafka cluster lives
+    watchAnyNamespace = false
+    resources = {
+      requests = { cpu = "100m", memory = "256Mi" }
+      limits   = { memory = "384Mi" }
+    }
+  })]
+}
+
+variable "strimzi_version" {
+  description = "Strimzi operator chart (1.3.x runs Kafka 4.3 in KRaft mode, API kafka.strimzi.io/v1)."
+  type        = string
+  default     = "1.3.1"
 }

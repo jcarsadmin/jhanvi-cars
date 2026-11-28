@@ -4,6 +4,7 @@ import notificationRoutes from "./routes/notificationRoutes";
 import db from "./database";
 import { errorHandler } from "./middlewares/errorHandler";
 import { notificationService } from "./services/notificationService";
+import { startNotificationConsumer } from "./kafka/notificationConsumer";
 
 const app = express();
 const port = Number(process.env.PORT ?? 3007);
@@ -28,6 +29,18 @@ async function runRetryWorker() {
 
 async function start() {
   await db.raw("select 1");
+
+  // Notification requests from auth/booking arrive through Kafka (POST /notifications still works).
+  if ((process.env.NOTIFICATIONS_TRANSPORT ?? "http").toLowerCase() === "kafka") {
+    const consumer = await startNotificationConsumer();
+    const stop = async () => {
+      await consumer.disconnect().catch(() => undefined);
+      process.exit(0);
+    };
+    process.once("SIGTERM", () => void stop());
+    process.once("SIGINT", () => void stop());
+  }
+
   app.listen(port, () => {
     console.log(`notification-service listening on port ${port}`);
     setInterval(() => void runRetryWorker(), RETRY_INTERVAL_MS);

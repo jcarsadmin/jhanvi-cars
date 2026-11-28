@@ -1,5 +1,4 @@
-const notificationServiceUrl =
-  process.env.NOTIFICATION_SERVICE_URL ?? "http://localhost:3007";
+import { requestNotification } from "./notificationTransport";
 
 async function sendBookingEmail(
   userId: string,
@@ -38,26 +37,15 @@ async function sendBookingEmail(
     throw new Error("Customer email was not returned by Auth Service");
   }
 
-  const response = await fetch(`${notificationServiceUrl}/notifications`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-internal-service-token": token
-    },
-    body: JSON.stringify({
-      userId,
-      bookingId,
-      channel: "EMAIL",
-      title,
-      message,
-      recipient: email,
-      idempotencyKey: `booking:${bookingId}:${event}`
-    })
+  await requestNotification({
+    userId,
+    bookingId,
+    channel: "EMAIL",
+    title,
+    message,
+    recipient: email,
+    idempotencyKey: `booking:${bookingId}:${event}`
   });
-
-  if (!response.ok) {
-    throw new Error(`Notification Service returned ${response.status}`);
-  }
 }
 
 export async function notifyBookingCreated(
