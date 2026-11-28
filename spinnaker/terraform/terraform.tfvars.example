@@ -1,0 +1,5 @@
+# From your EKS Terraform outputs / the AWS console
+region                     = "ap-south-1"
+vpc_id                     = "vpc-0123456789abcdef0"
+private_subnet_ids         = ["subnet-0aaa...", "subnet-0bbb...", "subnet-0ccc..."]
+eks_node_security_group_id = "sg-0123456789abcdef0"

@@ -1,0 +1,44 @@
+# One-time: create the clouddriver, front50 and orca databases and users on RDS.
+# Not part of kustomization.yml. Run once after the spinnaker-secrets Secret exists:
+#
+#   kubectl -n spinnaker create secret generic spinnaker-db-admin \
+#     --from-literal=MYSQL_ADMIN_USER=admin --from-literal=MYSQL_ADMIN_PASSWORD='<master password>'
+#   kubectl -n spinnaker apply -f spinnaker/kustomize/db-init-job.yml
+#   kubectl -n spinnaker logs -f job/spinnaker-db-init
+#   kubectl -n spinnaker delete job spinnaker-db-init && kubectl -n spinnaker delete secret spinnaker-db-admin
+#
+# Safe to re-run: it only creates what's missing and resets the three passwords.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: spinnaker-db-init
+  namespace: spinnaker
+spec:
+  backoffLimit: 3
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: mysql
+          image: mysql:8.4
+          envFrom:
+            - secretRef: { name: spinnaker-secrets }
+            - secretRef: { name: spinnaker-db-admin }
+          command: ["/bin/bash", "-ec"]
+          args:
+            - |
+              sql=""
+              for svc in clouddriver front50 orca; do
+                var="$(echo "$svc" | tr a-z A-Z)_DB_PASSWORD"
+                pw="${!var}"
+                [ -n "$pw" ] || { echo "$var is empty"; exit 1; }
+                pw="${pw//\'/\'\'}"
+                sql+="CREATE DATABASE IF NOT EXISTS \`$svc\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+                sql+="CREATE USER IF NOT EXISTS '$svc'@'%' IDENTIFIED BY '$pw' REQUIRE SSL;"
+                sql+="ALTER USER '$svc'@'%' IDENTIFIED BY '$pw' REQUIRE SSL;"
+                sql+="GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, DROP, REFERENCES, INDEX, ALTER, LOCK TABLES, EXECUTE, SHOW VIEW, CREATE TEMPORARY TABLES ON \`$svc\`.* TO '$svc'@'%';"
+              done
+              sql+="FLUSH PRIVILEGES;"
+              MYSQL_PWD="$MYSQL_ADMIN_PASSWORD" mysql --ssl-mode=REQUIRED \
+                -h "$MYSQL_HOST" -u "$MYSQL_ADMIN_USER" -e "$sql"
+              echo "Databases and users ready."

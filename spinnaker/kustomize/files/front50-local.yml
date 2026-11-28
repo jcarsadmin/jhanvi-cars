@@ -1,0 +1,13 @@
+# Front50: applications, pipelines, projects — stored in RDS MySQL.
+sql:
+  enabled: true
+  connectionPools:
+    default:
+      default: true
+      jdbcUrl: jdbc:mysql://${MYSQL_HOST}:3306/front50?sslMode=REQUIRED
+      user: front50
+      password: ${FRONT50_DB_PASSWORD}
+  migration:
+    jdbcUrl: jdbc:mysql://${MYSQL_HOST}:3306/front50?sslMode=REQUIRED
+    user: front50
+    password: ${FRONT50_DB_PASSWORD}

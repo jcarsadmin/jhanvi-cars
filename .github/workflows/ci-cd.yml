@@ -3,20 +3,15 @@ name: CI/CD
 # GitOps flow — everything runs on GitHub-hosted runners:
 #
 #   pull_request  -> build images of changed services (no push)
-#   push to main  -> build + push changed services to Docker Hub, then commit the
-#                    new image tags to helm/jhanvi-cars/values.yaml
-#   manual run    -> same, for "changed" or "all" services
+#   manual run    -> build + push to Docker Hub, then commit the new image tags to
+#                    helm/jhanvi-cars/values.yaml (fallback; main is normally built by Jenkins)
 #
 # Argo CD (running in the cluster) watches helm/jhanvi-cars on main and deploys.
 # Setup: see docs/ci-cd.md
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'backend/**'
-      - 'frontend/**'
-      - '.github/workflows/ci-cd.yml'
+  # Pushes to main are built by Jenkins now (Jenkinsfile -> Spinnaker -> EKS).
+  # This workflow stays for PR checks and as a manual fallback.
   pull_request:
     branches: [main]
     paths:
@@ -44,6 +39,9 @@ jobs:
   changes:
     name: Detect changes
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read   # paths-filter lists PR files through the API
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
       any: ${{ steps.plan.outputs.any }}

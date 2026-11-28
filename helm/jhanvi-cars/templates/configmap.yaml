@@ -1,8 +1,12 @@
+{{- if include "jhanvi-cars.inLayer" (list . "pre") }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: jhanvi-cars-config
   namespace: {{ .Values.global.namespace }}
+  annotations:
+    # Spinnaker would otherwise rename ConfigMaps to <name>-v000, -v001, ...
+    strategy.spinnaker.io/versioned: "false"
   labels:
     {{- include "jhanvi-cars.labels" . | nindent 4 }}
 
@@ -22,3 +26,4 @@ data:
   MEMCACHED_TTL_SECONDS: "{{ .Values.memcached.ttlSeconds }}"
 
   PROXY_TIMEOUT_MS: "5000"
+{{- end }}

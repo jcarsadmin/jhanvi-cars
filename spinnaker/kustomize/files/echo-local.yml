@@ -1,0 +1,6 @@
+# Echo: turns igor's Jenkins build events into pipeline triggers.
+# igor.enabled follows services.igor.enabled (true in the base spinnaker.yml).
+# Notifications (Slack, email) go here when you want them, e.g.:
+# slack:
+#   enabled: true
+#   token: ${SLACK_BOT_TOKEN}

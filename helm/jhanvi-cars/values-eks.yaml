@@ -1,6 +1,5 @@
-# Copy to helm/jhanvi-cars/values-eks.yaml in jhanvi-cars-microservices.
-# Argo CD on EKS layers this on top of values.yaml, so GitHub Actions
-# keeps bumping image tags in values.yaml exactly as it does today.
+# EKS overrides, layered on top of values.yaml by Spinnaker's Bake (Manifest) stage.
+# Image tags stay in values.yaml (Jenkins bumps them there), so don't add images: here.
 
 postgres:
   storage:

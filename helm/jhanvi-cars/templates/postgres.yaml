@@ -1,3 +1,4 @@
+{{- if include "jhanvi-cars.inLayer" (list . "pre") }}
 {{- if .Values.postgres.enabled }}
 
 apiVersion: v1
@@ -136,4 +137,5 @@ spec:
           requests:
             storage: {{ .Values.postgres.storage.size }}
 
+{{- end }}
 {{- end }}

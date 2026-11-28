@@ -1,4 +1,5 @@
 {{- if .Values.images.frontend }}
+{{- if include "jhanvi-cars.inLayer" (list . "apps") }}
 
 apiVersion: apps/v1
 kind: Deployment
@@ -42,8 +43,9 @@ spec:
             limits:
               cpu: 200m
               memory: 256Mi
-
+{{- end }}
 ---
+{{- if include "jhanvi-cars.inLayer" (list . "pre") }}
 apiVersion: v1
 kind: Service
 metadata:
@@ -64,5 +66,5 @@ spec:
       port: 80
       targetPort: http
       protocol: TCP
-
+{{- end }}
 {{- end }}
