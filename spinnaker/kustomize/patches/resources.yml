@@ -1,0 +1,153 @@
+# Production sizing. Memory request == limit (JVM heap is 80% of it via MaxRAMPercentage).
+# echo and igor stay at 1 replica: echo has no SQL scheduler here, igor polls Jenkins.
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: clouddriver }
+spec:
+  replicas: 2
+  template:
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app.kubernetes.io/name: clouddriver }
+      containers:
+        - name: clouddriver
+          resources:
+            requests: { cpu: "1", memory: 3Gi }
+            limits: { memory: 3Gi }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: orca }
+spec:
+  replicas: 2
+  template:
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app.kubernetes.io/name: orca }
+      containers:
+        - name: orca
+          resources:
+            requests: { cpu: "500m", memory: 2Gi }
+            limits: { memory: 2Gi }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: gate }
+spec:
+  replicas: 2
+  template:
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app.kubernetes.io/name: gate }
+      containers:
+        - name: gate
+          resources:
+            requests: { cpu: "250m", memory: 1536Mi }
+            limits: { memory: 1536Mi }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: front50 }
+spec:
+  replicas: 2
+  template:
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app.kubernetes.io/name: front50 }
+      containers:
+        - name: front50
+          resources:
+            requests: { cpu: "250m", memory: 1536Mi }
+            limits: { memory: 1536Mi }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: echo }
+spec:
+  replicas: 1
+  template:
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app.kubernetes.io/name: echo }
+      containers:
+        - name: echo
+          resources:
+            requests: { cpu: "250m", memory: 1536Mi }
+            limits: { memory: 1536Mi }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: igor }
+spec:
+  replicas: 1
+  template:
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app.kubernetes.io/name: igor }
+      containers:
+        - name: igor
+          resources:
+            requests: { cpu: "250m", memory: 1Gi }
+            limits: { memory: 1Gi }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: rosco }
+spec:
+  replicas: 1
+  template:
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app.kubernetes.io/name: rosco }
+      containers:
+        - name: rosco
+          resources:
+            requests: { cpu: "250m", memory: 1Gi }
+            limits: { memory: 1Gi }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: deck }
+spec:
+  replicas: 2
+  template:
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app.kubernetes.io/name: deck }
+      containers:
+        - name: deck
+          resources:
+            requests: { cpu: "50m", memory: 512Mi }
+            limits: { memory: 512Mi }

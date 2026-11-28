@@ -37,7 +37,9 @@ skipped over — the next build picks its changes up again.
 ### What changed in the repo
 
 - `Jenkinsfile`, `ci/plan.py`, `ci/test-service.sh` — the Jenkins pipeline.
-- `spinnaker/` — pipeline JSON, RBAC + kubeconfig script, Halyard setup script.
+- `spinnaker/pipeline-deploy-eks.json` — the Spinnaker pipeline.
+- `spinnaker/kustomize/` — production Spinnaker install (native Kustomize, no Halyard), pinned to release 2026.4.2.
+- `spinnaker/terraform/` — RDS MySQL and ElastiCache Redis for Spinnaker's state.
 - Helm chart (no change for Argo CD or plain `helm`, which default to `deploy.layer: all`):
   - `deploy.layer` (`all` / `pre` / `apps`) so Spinnaker can run migrations before rolling the apps.
   - `migrations.uniqueJobNames` — Job names get the image tag (`booking-migration-sha-61d7a29`), because
@@ -59,8 +61,14 @@ skipped over — the next build picks its changes up again.
 
 ### 0. EKS prerequisites
 
-Your EKS cluster needs ingress-nginx, a `gp3` StorageClass (EBS CSI driver), and the app secret — the chart
-never creates it:
+Your EKS cluster needs:
+
+- **ingress-nginx** and **cert-manager** with a `ClusterIssuer` named `letsencrypt-prod`
+  (Spinnaker's UI gets a TLS certificate through it).
+- A **`gp3` StorageClass** (EBS CSI driver) for the app's Postgres.
+- **Room for Spinnaker:** about 14 GiB of memory and 4 vCPU on top of the app, spread over at least two
+  AZs (e.g. three `m6i.large`/`t3.xlarge` nodes for Spinnaker + app).
+- The **app secret** — the chart never creates it:
 
 ```bash
 kubectl create namespace jhanvi-cars
@@ -82,7 +90,9 @@ sudo apt-get update && sudo apt-get install -y jenkins
 sudo usermod -aG docker jenkins && sudo systemctl restart jenkins
 ```
 
-Open port 8080 only to your IP and to the EKS node security group (Spinnaker polls it).
+Security group on port 8080: your IP, the EKS node security group (Spinnaker's igor polls Jenkins),
+and [GitHub's webhook IP ranges](https://api.github.com/meta) (`hooks`) — or put Jenkins behind HTTPS on an
+ALB/ingress and point the webhook there.
 
 **Label the node:** Manage Jenkins → Nodes → Built-In Node → Labels: `docker`
 (or add a separate agent with that label and set the built-in node's executors to 0).
@@ -109,69 +119,111 @@ Behaviours: discover branches (only `main`), discover PRs from origin.
 "Just the push event" + pull requests.
 
 **User for Spinnaker:** create a Jenkins user `spinnaker` with read + build access, and generate an API token
-for it (User → Security → API Token). Halyard asks for it in step 3.
+for it (User → Security → API Token). It goes into Spinnaker's secrets in step 3.
 
-### 2. Spinnaker identity in EKS
+### 2. Spinnaker's database and Redis (Terraform)
 
-```bash
-kubectl apply -f spinnaker/rbac.yaml
-./spinnaker/make-kubeconfig.sh > spinnaker-eks.kubeconfig     # token kubeconfig, keep out of Git
-```
+Spinnaker keeps pipelines, applications and execution history in MySQL, and its work queue and login
+sessions in Redis. In production both live outside the cluster, so Spinnaker pods can be replaced or
+upgraded without losing anything:
 
-S3 bucket for Spinnaker's pipeline storage (private, versioning on), and an IAM user limited to it:
+| | What | Settings |
+|---|---|---|
+| RDS MySQL 8.4 | `clouddriver`, `front50`, `orca` databases | Multi-AZ, encrypted, TLS required, 7-day backups, deletion protection |
+| ElastiCache Redis 7.1 | orca queue, gate sessions, igor, rosco | 2 nodes, automatic failover, TLS + AUTH token, cluster mode off |
 
-```bash
-aws s3api create-bucket --bucket jhanvi-cars-spinnaker --region ap-south-1 \
-  --create-bucket-configuration LocationConstraint=ap-south-1
-aws s3api put-bucket-versioning --bucket jhanvi-cars-spinnaker --versioning-configuration Status=Enabled
-```
-
-A read-only GitHub PAT (public repo access is enough) for the `github/file` artifact, to avoid API rate limits.
-
-### 3. Install Spinnaker with Halyard
-
-On the Jenkins box (or any machine with Docker):
+Both accept connections only from the EKS node security group.
 
 ```bash
-mkdir -p ~/.hal ~/.kube ~/.secrets
-cp spinnaker-eks.kubeconfig ~/.kube/
-echo -n '<github-read-token>' > ~/.secrets/github-token && chmod 600 ~/.secrets/github-token
+cd spinnaker/terraform
+cp terraform.tfvars.example terraform.tfvars      # VPC, private subnets, EKS node security group
+terraform init && terraform plan && terraform apply
 
-docker run -d --name halyard \
-  -v ~/.hal:/home/spinnaker/.hal -v ~/.kube:/home/spinnaker/.kube -v ~/.secrets:/home/spinnaker/.secrets \
-  -v "$PWD/spinnaker":/scripts \
-  us-docker.pkg.dev/spinnaker-community/docker/halyard:stable
-
-docker exec -it halyard bash
-hal version list                                   # pick the newest
-export SPINNAKER_VERSION=<newest> AWS_ACCESS_KEY_ID=<bucket-user-key> \
-       JENKINS_URL=http://<jenkins-private-ip>:8080
-bash /scripts/setup-halyard.sh                     # prompts for the S3 secret key and Jenkins token
+terraform output mysql_host
+terraform output -raw redis_url                   # contains the AUTH token
+aws secretsmanager get-secret-value --secret-id "$(terraform output -raw mysql_master_secret_arn)" \
+  --query SecretString --output text              # RDS master password, only for step 4
 ```
 
-Open the UI: `hal deploy connect` inside the container and tunnel ports 9000 (Deck) and 8084 (Gate) —
-`ssh -L 9000:localhost:9000 -L 8084:localhost:8084 ubuntu@<that-box>` — then http://localhost:9000.
-Put Deck/Gate behind an Ingress with authentication before exposing them to the internet.
+### 3. Spinnaker secrets and logins
 
-### 4. Create the application and pipeline
+**GitHub OAuth app** (GitHub → Settings → Developer settings → OAuth Apps → New):
+Homepage `https://spinnaker.jhanvicars.in`, callback
+`https://spinnaker.jhanvicars.in/api/v1/login/oauth2/code/github`.
+
+**GitHub read token** (fine-grained, this repo, Contents: Read) for Spinnaker to fetch `values-eks.yaml`.
+
+**DNS:** point `spinnaker.jhanvicars.in` at the ingress-nginx load balancer on EKS (GoDaddy CNAME).
+
+Fill in the secrets and create them in the cluster:
 
 ```bash
-# spin CLI: https://spinnaker.io/docs/setup/other_config/spin/  (point it at Gate, http://localhost:8084)
-spin application save --application-name jhanvicars --owner-email srinivas.bdn@gmail.com --cloud-providers kubernetes
-spin pipeline save --file spinnaker/pipeline-deploy-eks.json
+kubectl create namespace spinnaker
+cp spinnaker/kustomize/secrets.example.env spinnaker/kustomize/secrets.env   # git-ignored
+# edit: MYSQL_HOST, three new DB passwords (openssl rand -hex 24), REDIS_URL, Jenkins URL/user/token,
+#       GITHUB_TOKEN, OAuth client id/secret, SPINNAKER_ALLOWED_GITHUB_USERS
+kubectl -n spinnaker create secret generic spinnaker-secrets \
+  --from-env-file=spinnaker/kustomize/secrets.env
 ```
 
-Or in the UI: Applications → Create → `jhanvicars`; Pipelines → Create → *Edit as JSON* and paste the file.
+Only the GitHub usernames matching `SPINNAKER_ALLOWED_GITHUB_USERS` can log in. Fiat (per-application
+permissions) is not enabled, so everyone who can log in can run and edit every pipeline — keep the list short.
 
-### 5. First deploy
+### 4. Create the databases (once)
+
+```bash
+kubectl -n spinnaker create secret generic spinnaker-db-admin \
+  --from-literal=MYSQL_ADMIN_USER=admin --from-literal=MYSQL_ADMIN_PASSWORD='<master password from step 2>'
+kubectl apply -f spinnaker/kustomize/db-init-job.yml
+kubectl -n spinnaker logs -f job/spinnaker-db-init        # "Databases and users ready."
+kubectl -n spinnaker delete job spinnaker-db-init
+kubectl -n spinnaker delete secret spinnaker-db-admin
+```
+
+### 5. Install Spinnaker
+
+Check the domain in `spinnaker/kustomize/ingress.yml`, `files/spinnaker-local.yml` and
+`files/settings-local.js` (all `spinnaker.jhanvicars.in`), then:
+
+```bash
+kubectl kustomize spinnaker/kustomize | less              # review (kubectl >= 1.27, or kustomize >= 5)
+kubectl apply -k spinnaker/kustomize
+kubectl -n spinnaker get pods -w                          # all Running/Ready in ~5 minutes
+kubectl -n spinnaker get certificate                      # spinnaker-tls Ready=True
+```
+
+Open https://spinnaker.jhanvicars.in and log in with GitHub.
+
+What's running: clouddriver ×2, orca ×2, gate ×2, front50 ×2, deck ×2, echo, igor, rosco — spread across
+zones, with PodDisruptionBudgets so node drains never take a service fully down. Fiat, Kayenta and Keel
+from the upstream base are removed. Clouddriver deploys with its own ServiceAccount, which the upstream base
+binds to `cluster-admin`, as Kubernetes account `eks-jhanvi`.
+
+If a pod crash-loops, `kubectl -n spinnaker logs deploy/<service>` usually names the bad setting
+(wrong DB password, Redis URL, Jenkins token).
+
+### 6. Create the application and pipeline
+
+In the UI: **Create Application** → name `jhanvicars`, owner email, cloud provider Kubernetes.
+Then **Pipelines → Configure a new pipeline** → name `deploy-eks` → *Pipeline actions → Edit as JSON*,
+paste `spinnaker/pipeline-deploy-eks.json`, **Update pipeline**, **Save Changes**.
+
+Check that the Jenkins trigger shows master `jenkins` and job `jhanvi-cars/main`. If the job list is empty,
+igor can't reach Jenkins: check `JENKINS_URL`, the token, and the Jenkins security group.
+
+### 7. First deploy
 
 Jenkins → `jhanvi-cars` → `main` → **Build with Parameters** → `SERVICES=all`.
 That builds every image, creates `release-<n>`, and Spinnaker deploys it. Watch it under
 Spinnaker → jhanvicars → Pipelines, and `kubectl -n jhanvi-cars get pods,jobs -w`.
 
-Then point `jhanvicars.in` at the EKS ingress-nginx load balancer when you are ready to switch traffic.
+Point `jhanvicars.in` at the EKS ingress-nginx load balancer when you are ready to switch traffic.
 
----
+### Upgrading Spinnaker
+
+Releases are listed at https://spinnaker.io/docs/releases/versions/. In `spinnaker/kustomize/kustomization.yml`
+change `ref=spinnaker-release-<version>` and every `newTag`, read that release's notes, then
+`kubectl apply -k spinnaker/kustomize`. Schema changes run automatically against RDS; take an RDS snapshot first.
 
 ## Day to day
 

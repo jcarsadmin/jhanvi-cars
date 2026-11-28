@@ -1,0 +1,16 @@
+# Igor: polls Jenkins and tells echo when a build of jhanvi-cars/main finishes.
+locking:
+  enabled: true
+
+spinnaker:
+  pollingSafeguard:
+    itemUpperThreshold: 5000
+
+jenkins:
+  enabled: true
+  masters:
+    - name: jenkins                 # "master" in the pipeline's Jenkins trigger
+      address: ${JENKINS_URL}       # e.g. http://10.0.12.34:8080 (private IP, reachable from EKS pods)
+      username: ${JENKINS_USER}
+      password: ${JENKINS_API_TOKEN}
+      csrf: true

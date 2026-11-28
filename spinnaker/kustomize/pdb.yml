@@ -1,0 +1,35 @@
+# Keep at least one pod of each multi-replica service up during node drains and upgrades.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: clouddriver }
+spec:
+  minAvailable: 1
+  selector: { matchLabels: { app.kubernetes.io/name: clouddriver } }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: orca }
+spec:
+  minAvailable: 1
+  selector: { matchLabels: { app.kubernetes.io/name: orca } }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: gate }
+spec:
+  minAvailable: 1
+  selector: { matchLabels: { app.kubernetes.io/name: gate } }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: front50 }
+spec:
+  minAvailable: 1
+  selector: { matchLabels: { app.kubernetes.io/name: front50 } }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: { name: deck }
+spec:
+  minAvailable: 1
+  selector: { matchLabels: { app.kubernetes.io/name: deck } }
