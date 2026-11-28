@@ -1,5 +1,5 @@
 /*
- * Jhanvi Cars — Jenkins CI   (CD is Spinnaker → EKS, see docs/jenkins-spinnaker.md)
+ * Jhanvi Cars — Jenkins CI   (CD is Spinnaker → EKS, see docs/platform.md)
  *
  * Multibranch Pipeline job "jhanvi-cars":
  *
@@ -214,7 +214,7 @@ pipeline {
                                 git config user.email "jenkins@jhanvicars.in"
 
                                 if [ -n "$TAG_PATHS" ]; then
-                                  python3 .github/scripts/set-image-tag.py "$VALUES_FILE" "$IMAGE_TAG" $TAG_PATHS
+                                  python3 ci/set-image-tag.py "$VALUES_FILE" "$IMAGE_TAG" $TAG_PATHS
                                   git --no-pager diff -- "$VALUES_FILE"
                                 fi
 

@@ -1,0 +1,32 @@
+# Credits-mode Spinnaker: one replica of each service, smaller memory (~8.5 GiB), and an
+# in-cluster Redis (valkey) instead of RDS MySQL + ElastiCache, so it adds nothing to the bill
+# beyond node memory. Applications and pipelines are in S3 and survive teardowns; run
+# history and caches don't.
+#
+#   kubectl apply -k spinnaker/kustomize/overlays/credits
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../base
+
+# Upstream Redis component: valkey StatefulSet + redis config for gate, igor, orca, rosco
+components:
+  - https://github.com/spinnaker/spinnaker//spinnaker-kustomize/components/redis?ref=spinnaker-release-2026.4.2
+
+configMapGenerator:
+  - name: clouddriver-storage
+    behavior: create
+    files: [clouddriver.yml=storage/clouddriver.yml]
+    options: { disableNameSuffixHash: true }   # name is referenced from a patch
+
+patches:
+  - path: resources.yml
+  - target: { group: apps, version: v1, kind: Deployment, name: clouddriver }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/volumes/0/projected/sources/-
+        value:
+          configMap:
+            name: clouddriver-storage
+            items: [{ key: clouddriver.yml, path: storage/clouddriver.yml }]

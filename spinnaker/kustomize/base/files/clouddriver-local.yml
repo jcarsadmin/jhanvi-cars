@@ -1,0 +1,36 @@
+# Clouddriver: Kubernetes account and artifact accounts. Storage: overlays/<mode>/storage/.
+
+# --- Kubernetes: the EKS cluster Spinnaker runs in -------------------------------------------
+# No kubeconfig: clouddriver uses its own ServiceAccount (bound to cluster-admin by the base).
+# The name must match "account" in spinnaker/pipeline-deploy-eks.json.
+kubernetes:
+  enabled: true
+  primaryAccount: eks-jhanvi
+  accounts:
+    - name: eks-jhanvi
+      providerVersion: V2
+      cacheThreads: 2
+      checkPermissionsOnStartup: true
+      liveManifestCalls: true
+      onlySpinnakerManaged: false
+      namespaces: []
+      omitNamespaces: [kube-system, kube-public, kube-node-lease]
+      kinds: []
+      omitKinds: []
+      customResources: []
+      cachingPolicies: []
+      dockerRegistries: []
+      oAuthScopes: []
+      permissions: {}
+
+# --- Artifacts used by the Bake (Manifest) stages ---------------------------------------------
+artifacts:
+  gitrepo:
+    enabled: true
+    accounts:
+      - name: jhanvi-gitrepo          # helm/jhanvi-cars chart (public repo: no credentials)
+  github:
+    enabled: true
+    accounts:
+      - name: jhanvi-github           # values-eks.yaml via the GitHub contents API
+        token: ${GITHUB_TOKEN}

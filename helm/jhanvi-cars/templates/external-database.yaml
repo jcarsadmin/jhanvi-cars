@@ -1,0 +1,113 @@
+{{- /*
+External PostgreSQL (Amazon RDS) instead of the in-cluster StatefulSet.
+
+1. Service `postgres` (ExternalName -> RDS endpoint). The migration Jobs' wait
+   loop (`nc -z postgres 5432`) and the db-init Job keep working unchanged.
+   The apps themselves connect with DATABASE_URL, which should use the real
+   RDS hostname (TLS certificate names it).
+2. Job `db-init-<hash>` (init layer, before the migrations in the pre layer):
+   runs the same postgres-init script the StatefulSet used, against RDS, as the
+   RDS master user. Every statement is idempotent, so it is safe on every deploy.
+   The name carries a hash of the script and image: Job specs are immutable, so a
+   changed script gets a new Job; an unchanged one is a no-op re-apply.
+*/ -}}
+{{- if include "jhanvi-cars.inLayer" (list . "init") }}
+{{- if and .Values.externalDatabase.enabled (not .Values.postgres.enabled) }}
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "jhanvi-cars.labels" . | nindent 4 }}
+    app: postgres
+spec:
+  type: ExternalName
+  externalName: {{ required "externalDatabase.host is required (terraform output rds_endpoint)" .Values.externalDatabase.host }}
+  ports:
+    - name: postgres
+      port: {{ .Values.postgres.port }}
+      protocol: TCP
+
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: db-init-{{ printf "%s%s" (include (print $.Template.BasePath "/postgres-init.yaml") .) .Values.postgres.image.tag | sha256sum | trunc 8 }}
+  namespace: {{ .Values.global.namespace }}
+  labels:
+    {{- include "jhanvi-cars.labels" . | nindent 4 }}
+    app: db-init
+
+spec:
+  backoffLimit: 6
+  ttlSecondsAfterFinished: 86400
+
+  template:
+    metadata:
+      labels:
+        app: db-init
+
+    spec:
+      restartPolicy: OnFailure
+
+      containers:
+        - name: db-init
+          image: "{{ .Values.postgres.image.repository }}:{{ .Values.postgres.image.tag }}"
+          imagePullPolicy: IfNotPresent
+          command: ["bash", "/scripts/01-init.sh"]
+
+          env:
+            - name: PGHOST
+              value: {{ .Values.externalDatabase.host | quote }}
+            - name: PGPORT
+              value: "{{ .Values.postgres.port }}"
+            - name: PGSSLMODE
+              value: require
+            - name: POSTGRES_DB
+              value: "{{ .Values.postgres.database }}"
+
+            # RDS master credentials (rotated by RDS; synced by External Secrets)
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.externalDatabase.masterSecretName }}
+                  key: username
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.externalDatabase.masterSecretName }}
+                  key: password
+
+            # Passwords for the app roles created by the script
+            - name: USER_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.existingSecret }}
+                  key: USER_DB_PASSWORD
+            - name: AUTH_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.existingSecret }}
+                  key: AUTH_DB_PASSWORD
+
+          volumeMounts:
+            - name: postgres-init
+              mountPath: /scripts
+
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+
+      volumes:
+        - name: postgres-init
+          configMap:
+            name: postgres-init
+
+{{- end }}
+{{- end }}

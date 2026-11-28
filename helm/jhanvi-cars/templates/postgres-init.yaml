@@ -1,5 +1,5 @@
-{{- if include "jhanvi-cars.inLayer" (list . "pre") }}
-{{- if .Values.postgres.enabled }}
+{{- if include "jhanvi-cars.inLayer" (list . "init") }}
+{{- if or .Values.postgres.enabled .Values.externalDatabase.enabled }}
 
 apiVersion: v1
 kind: ConfigMap

@@ -1,0 +1,8 @@
+# cp terraform.tfvars.example terraform.tfvars
+domain_name = "jhanvicars.in"
+
+# Create the Route 53 zone here (then change the nameservers at GoDaddy to the
+# `name_servers` output). If the zone already exists in Route 53:
+#   create_route53_zone = false
+#   route53_zone_id     = "Z0123456789ABCDEFGHIJ"
+create_route53_zone = true

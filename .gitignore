@@ -45,11 +45,17 @@ scripts/fix_nginx_bookings.py
 # Timestamped local backups
 *.bak_*
 
-# Spinnaker deployer kubeconfig (contains a cluster token)
-*.kubeconfig
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+tf.plan
+crash.log
 
-# Spinnaker secrets and Terraform state
-spinnaker/kustomize/secrets.env
-spinnaker/terraform/.terraform/
-spinnaker/terraform/*.tfstate*
-spinnaker/terraform/terraform.tfvars
+# Spinnaker secrets (contain passwords and tokens)
+spinnaker/kustomize/**/secrets.env
+*.kubeconfig
+app-secret.json
+spinnaker-secret.json

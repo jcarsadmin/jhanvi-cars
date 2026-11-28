@@ -1,0 +1,5 @@
+# Orca. Storage (executions, work queue): overlays/<mode>/storage/.
+
+# Jenkins trigger / stage support
+igor:
+  enabled: true

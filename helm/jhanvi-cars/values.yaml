@@ -195,6 +195,17 @@ postgres:
 ingress:
   enabled: true
   className: nginx
+  # nginx = ingress-nginx + cert-manager (kubeadm cluster, templates/ingress.yaml)
+  # alb   = AWS Load Balancer Controller + ACM (EKS, templates/ingress-alb.yaml)
+  controller: nginx
+  hosts:
+    - jhanvicars.in
+  alb:
+    groupName: jhanvi-cars
+    scheme: internet-facing
+    certificateArn: ""
+    sslPolicy: ELBSecurityPolicy-TLS13-1-2-2021-06
+    wafAclArn: ""
 
 
 secrets:
@@ -204,14 +215,62 @@ secrets:
     auth: AUTH_DATABASE_URL
 
 
-# Which resources to render. Argo CD and plain helm use "all".
-# Spinnaker bakes "pre" (config, DB, Services, migrations) then "apps" (Deployments).
+# ---------------------------------------------------------------------------
+# Production features. All off here, so the kubeadm deployment is unchanged;
+# values-eks.yaml turns them on.
+# ---------------------------------------------------------------------------
+
+frontend:
+  replicas: 1
+
+# Readiness (HTTP), liveness/startup (TCP), preStop drain, no privilege escalation
+probes:
+  enabled: false
+  path: /health
+
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+
+topologySpread:
+  enabled: false
+
+# Pod Security Standard enforced on the namespace ("" = no label)
+podSecurity:
+  enforce: ""
+
+# Amazon RDS instead of the in-cluster Postgres StatefulSet (set postgres.enabled: false)
+externalDatabase:
+  enabled: false
+  host: ""
+  # Secrets Manager secret (name or ARN) with the RDS master username/password (terraform: rds-master)
+  masterSecretKey: ""
+  # Kubernetes Secret External Secrets builds from it (used only by the db-init Job)
+  masterSecretName: jhanvi-cars-db-master
+
+# Build secrets.existingSecret from AWS Secrets Manager instead of creating it by hand
+externalSecrets:
+  enabled: false
+  secretStore: aws-secrets-manager
+  appSecretKey: jhanvi-cars/prod/app
+  refreshInterval: 1h
+
+
+# Which resources to render. Plain helm uses "all".
+# Spinnaker bakes "init" (namespace, config, secrets, RDS db-init), then "pre" (Services,
+# Ingress, migrations), then "apps" (Deployments, PDBs, HPAs). See templates/_helpers.tpl.
 deploy:
   layer: all
 
 
 migrations:
-  # true = Job name includes the image tag (needed when Spinnaker deploys; Argo CD uses hooks instead)
-  uniqueJobNames: false
+  # Job name includes the image tag (Spinnaker applies Jobs, and a Job's spec is immutable)
+  uniqueJobNames: true
   # Seconds to keep finished migration Jobs (empty = keep forever)
-  ttlSecondsAfterFinished: ""
+  ttlSecondsAfterFinished: 86400

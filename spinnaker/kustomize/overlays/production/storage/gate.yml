@@ -1,0 +1,6 @@
+# Production: login sessions in ElastiCache. ElastiCache blocks the CONFIG command, so Gate
+# must not set keyspace notifications itself; the parameter group sets them (gxE).
+redis:
+  connection: ${REDIS_URL}
+  configuration:
+    secure: true

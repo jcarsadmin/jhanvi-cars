@@ -1,0 +1,4 @@
+# Credits: caches and tasks in the in-cluster Redis (from the upstream redis component).
+# Lost on teardown, which is fine: clouddriver rebuilds its caches from the cluster.
+redis:
+  connection: redis://redis:6379

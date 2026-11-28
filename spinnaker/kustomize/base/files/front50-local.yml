@@ -1,0 +1,10 @@
+# Front50: applications, pipelines, projects -> S3, in both modes.
+# The bucket comes from infra/terraform/00-foundation and outlives teardowns, so your
+# Spinnaker application and pipelines are still there after a rebuild.
+# Credentials: Pod Identity (ServiceAccount front50 -> infra/terraform/20-eks/spinnaker.tf).
+spinnaker:
+  s3:
+    enabled: true
+    bucket: ${FRONT50_BUCKET}
+    region: ap-south-1
+    rootFolder: front50

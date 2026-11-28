@@ -1,11 +1,11 @@
-# One-time: create the clouddriver, front50 and orca databases and users on RDS.
-# Not part of kustomization.yml. Run once after the spinnaker-secrets Secret exists:
+# Production mode only, once (and after a rebuild of the Spinnaker RDS): create the clouddriver
+# and orca databases and users (front50 uses S3). Not part of the overlays. Run after kubectl apply -k, once the
+# External Secrets spinnaker-secrets and spinnaker-db-admin show READY True:
 #
-#   kubectl -n spinnaker create secret generic spinnaker-db-admin \
-#     --from-literal=MYSQL_ADMIN_USER=admin --from-literal=MYSQL_ADMIN_PASSWORD='<master password>'
-#   kubectl -n spinnaker apply -f spinnaker/kustomize/db-init-job.yml
+#   kubectl -n spinnaker get externalsecret
+#   kubectl apply -f spinnaker/kustomize/db-init-job.yml
 #   kubectl -n spinnaker logs -f job/spinnaker-db-init
-#   kubectl -n spinnaker delete job spinnaker-db-init && kubectl -n spinnaker delete secret spinnaker-db-admin
+#   kubectl -n spinnaker delete job spinnaker-db-init
 #
 # Safe to re-run: it only creates what's missing and resets the three passwords.
 apiVersion: batch/v1
@@ -23,12 +23,16 @@ spec:
           image: mysql:8.4
           envFrom:
             - secretRef: { name: spinnaker-secrets }
-            - secretRef: { name: spinnaker-db-admin }
+          env:
+            - name: MYSQL_ADMIN_USER
+              valueFrom: { secretKeyRef: { name: spinnaker-db-admin, key: username } }
+            - name: MYSQL_ADMIN_PASSWORD
+              valueFrom: { secretKeyRef: { name: spinnaker-db-admin, key: password } }
           command: ["/bin/bash", "-ec"]
           args:
             - |
               sql=""
-              for svc in clouddriver front50 orca; do
+              for svc in clouddriver orca; do
                 var="$(echo "$svc" | tr a-z A-Z)_DB_PASSWORD"
                 pw="${!var}"
                 [ -n "$pw" ] || { echo "$var is empty"; exit 1; }

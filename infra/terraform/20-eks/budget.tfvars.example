@@ -1,0 +1,49 @@
+# Credits mode: practice on AWS free credits ($200). Same architecture as production
+# (EKS, ALB, RDS, External Secrets, Jenkins, Spinnaker) with every always-on cost cut down.
+#
+#   cp budget.tfvars.example terraform.tfvars    # then set public_api_cidrs, budget_alert_email,
+#                                               # spinnaker_front50_bucket, route53_zone_id
+#
+# Run it ONLY while you practice: infra/scripts/up.sh to start, infra/scripts/down.sh to stop.
+# Roughly $0.40/hour while up (see docs/platform.md, "What it costs"); $0 when down except
+# a few cents a day for S3, Route 53 and the Jenkins backup.
+
+region             = "ap-south-1"
+cluster_name       = "jhanvi-cars-prod"
+kubernetes_version = "1.36"
+public_api_cidrs   = ["203.0.113.10/32"] # your IP: curl -s https://checkip.amazonaws.com
+
+# Network: no NAT gateway (nodes get public IPs), no interface endpoints, no flow logs
+enable_nat_gateway         = false
+enable_interface_endpoints = false
+enable_flow_logs           = false
+log_retention_days         = 7
+
+# Nodes: 3 Spot large (8 GiB). Diversified types make Spot interruptions rarer.
+# App (2 replicas each) + lean Spinnaker (1 replica each, overlays/credits) fit in ~20 GiB.
+node_capacity_type  = "SPOT"
+node_instance_types = ["t3a.large", "t3.large", "m5a.large", "m6a.large"]
+node_max_pods       = 35
+node_group_size     = { min = 3, desired = 3, max = 4 }
+
+# App database: single AZ, no snapshot on destroy (data is lost on down.sh: practice data only).
+# Not db.t4g.micro: its ~80 max connections are less than 7 services x 2 pods x knex pool.
+db_instance_class      = "db.t4g.small"
+db_allocated_storage   = 20
+db_multi_az            = false
+db_deletion_protection = false
+db_skip_final_snapshot = true
+
+# Spinnaker: in-cluster Redis, no RDS MySQL / ElastiCache. Pipelines live in S3 (00-foundation).
+spinnaker_external_state = false
+spinnaker_front50_bucket = "jhanvi-cars-spinnaker-REPLACE_ME" # terraform output in ../00-foundation
+
+# Jenkins: smallest that builds comfortably; down.sh saves it as an AMI first
+jenkins_instance_type = "t3a.medium"
+
+# Email alerts at 25/50/80/100% of this (credits excluded, so you see real usage)
+budget_alert_email = "you@example.com"
+monthly_budget_usd = 50
+
+domain_name     = "jhanvicars.in"
+route53_zone_id = "" # terraform output in ../00-foundation

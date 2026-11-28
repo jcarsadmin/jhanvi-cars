@@ -1,2 +1,0 @@
-# Rosco: renders Helm charts for the Bake (Manifest) stages. Redis comes from spinnaker-local.yml.
-# No VM image baking is used.
