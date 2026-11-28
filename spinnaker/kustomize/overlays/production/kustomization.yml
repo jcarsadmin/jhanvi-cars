@@ -1,0 +1,80 @@
+# Production Spinnaker: 2 replicas of clouddriver, orca, gate, front50 and deck, spread across
+# zones, with PodDisruptionBudgets. Needs ~21 GiB of node memory (t3a.xlarge nodes).
+# State: RDS MySQL (clouddriver, orca) + ElastiCache Redis + S3 (front50).
+#
+#   kubectl apply -k spinnaker/kustomize/overlays/production
+#   then, once: kubectl apply -f spinnaker/kustomize/db-init-job.yml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../base
+  - pdb.yml
+  - db-admin-secret.yml
+
+# Storage settings, mounted at /opt/spinnaker/config/storage/<service>.yml
+# (loaded through spring.config.import in the upstream spinnaker.yml)
+configMapGenerator:
+  - name: clouddriver-storage
+    behavior: create
+    files: [clouddriver.yml=storage/clouddriver.yml]
+    options: { disableNameSuffixHash: true }   # name is referenced from a patch
+  - name: orca-storage
+    behavior: create
+    files: [orca.yml=storage/orca.yml]
+    options: { disableNameSuffixHash: true }   # name is referenced from a patch
+  - name: gate-storage
+    behavior: create
+    files: [gate.yml=storage/gate.yml]
+    options: { disableNameSuffixHash: true }   # name is referenced from a patch
+  - name: igor-storage
+    behavior: create
+    files: [igor.yml=storage/igor.yml]
+    options: { disableNameSuffixHash: true }   # name is referenced from a patch
+  - name: rosco-storage
+    behavior: create
+    files: [rosco.yml=storage/rosco.yml]
+    options: { disableNameSuffixHash: true }   # name is referenced from a patch
+
+patches:
+  - path: resources.yml
+  - target: { group: apps, version: v1, kind: Deployment, name: clouddriver }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/volumes/0/projected/sources/-
+        value:
+          configMap:
+            name: clouddriver-storage
+            items: [{ key: clouddriver.yml, path: storage/clouddriver.yml }]
+  - target: { group: apps, version: v1, kind: Deployment, name: orca }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/volumes/0/projected/sources/-
+        value:
+          configMap:
+            name: orca-storage
+            items: [{ key: orca.yml, path: storage/orca.yml }]
+  - target: { group: apps, version: v1, kind: Deployment, name: gate }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/volumes/0/projected/sources/-
+        value:
+          configMap:
+            name: gate-storage
+            items: [{ key: gate.yml, path: storage/gate.yml }]
+  - target: { group: apps, version: v1, kind: Deployment, name: igor }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/volumes/0/projected/sources/-
+        value:
+          configMap:
+            name: igor-storage
+            items: [{ key: igor.yml, path: storage/igor.yml }]
+  - target: { group: apps, version: v1, kind: Deployment, name: rosco }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/volumes/0/projected/sources/-
+        value:
+          configMap:
+            name: rosco-storage
+            items: [{ key: rosco.yml, path: storage/rosco.yml }]

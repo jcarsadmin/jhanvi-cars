@@ -1,7 +1,7 @@
 {
   "application": "jhanvicars",
   "name": "deploy-eks",
-  "description": "Jenkins build jhanvi-cars/main -> bake helm/jhanvi-cars at the release tag -> deploy to EKS. Saved with: spin pipeline save -f spinnaker/pipeline-deploy-eks.json",
+  "description": "Jenkins build jhanvi-cars/main -> bake helm/jhanvi-cars at the release tag (init, pre, apps) -> deploy to EKS, waiting after each layer. Saved with: spin pipeline save -f spinnaker/pipeline-deploy-eks.json",
   "keepWaitingPipelines": false,
   "limitConcurrent": true,
   "parameterConfig": [
@@ -37,9 +37,82 @@
     },
     {
       "refId": "2",
-      "requisiteStageRefIds": ["1"],
+      "requisiteStageRefIds": [
+        "1"
+      ],
       "type": "bakeManifest",
-      "name": "Bake pre (config, Postgres, Services, migrations)",
+      "name": "Bake init (namespace, config, secrets, DB roles)",
+      "templateRenderer": "HELM3",
+      "outputName": "jhanvi-cars-init",
+      "namespace": "jhanvi-cars",
+      "helmChartFilePath": "helm/jhanvi-cars/",
+      "inputArtifacts": [
+        {
+          "account": "jhanvi-gitrepo",
+          "artifact": {
+            "type": "git/repo",
+            "reference": "https://github.com/jcarsadmin/jhanvi-cars.git",
+            "version": "${releaseTag}"
+          }
+        },
+        {
+          "account": "jhanvi-github",
+          "artifact": {
+            "type": "github/file",
+            "name": "helm/jhanvi-cars/values-eks.yaml",
+            "reference": "https://api.github.com/repos/jcarsadmin/jhanvi-cars/contents/helm/jhanvi-cars/values-eks.yaml",
+            "version": "${releaseTag}"
+          }
+        }
+      ],
+      "overrides": {
+        "deploy.layer": "init",
+        "global.instance": "jhanvi-cars"
+      },
+      "rawOverrides": false,
+      "evaluateOverrideExpressions": false,
+      "expectedArtifacts": [
+        {
+          "id": "baked-init",
+          "displayName": "baked-init",
+          "matchArtifact": {
+            "type": "embedded/base64",
+            "name": "jhanvi-cars-init"
+          },
+          "useDefaultArtifact": false,
+          "usePriorArtifact": false
+        }
+      ]
+    },
+    {
+      "refId": "3",
+      "requisiteStageRefIds": [
+        "2"
+      ],
+      "type": "deployManifest",
+      "name": "Deploy init + run db-init",
+      "cloudProvider": "kubernetes",
+      "account": "eks-jhanvi",
+      "source": "artifact",
+      "manifestArtifactId": "baked-init",
+      "skipExpressionEvaluation": true,
+      "moniker": {
+        "app": "jhanvicars"
+      },
+      "trafficManagement": {
+        "enabled": false,
+        "options": {
+          "enableTraffic": false
+        }
+      }
+    },
+    {
+      "refId": "4",
+      "requisiteStageRefIds": [
+        "3"
+      ],
+      "type": "bakeManifest",
+      "name": "Bake pre (Services, Ingress, migrations)",
       "templateRenderer": "HELM3",
       "outputName": "jhanvi-cars-pre",
       "namespace": "jhanvi-cars",
@@ -49,7 +122,7 @@
           "account": "jhanvi-gitrepo",
           "artifact": {
             "type": "git/repo",
-            "reference": "https://github.com/jttadmin/jhanvi-cars-microservices.git",
+            "reference": "https://github.com/jcarsadmin/jhanvi-cars.git",
             "version": "${releaseTag}"
           }
         },
@@ -58,16 +131,14 @@
           "artifact": {
             "type": "github/file",
             "name": "helm/jhanvi-cars/values-eks.yaml",
-            "reference": "https://api.github.com/repos/jttadmin/jhanvi-cars-microservices/contents/helm/jhanvi-cars/values-eks.yaml",
+            "reference": "https://api.github.com/repos/jcarsadmin/jhanvi-cars/contents/helm/jhanvi-cars/values-eks.yaml",
             "version": "${releaseTag}"
           }
         }
       ],
       "overrides": {
         "deploy.layer": "pre",
-        "global.instance": "jhanvi-cars",
-        "migrations.uniqueJobNames": "true",
-        "migrations.ttlSecondsAfterFinished": "86400"
+        "global.instance": "jhanvi-cars"
       },
       "rawOverrides": false,
       "evaluateOverrideExpressions": false,
@@ -75,15 +146,20 @@
         {
           "id": "baked-pre",
           "displayName": "baked-pre",
-          "matchArtifact": { "type": "embedded/base64", "name": "jhanvi-cars-pre" },
+          "matchArtifact": {
+            "type": "embedded/base64",
+            "name": "jhanvi-cars-pre"
+          },
           "useDefaultArtifact": false,
           "usePriorArtifact": false
         }
       ]
     },
     {
-      "refId": "3",
-      "requisiteStageRefIds": ["2"],
+      "refId": "5",
+      "requisiteStageRefIds": [
+        "4"
+      ],
       "type": "deployManifest",
       "name": "Deploy pre + run migrations",
       "cloudProvider": "kubernetes",
@@ -91,14 +167,23 @@
       "source": "artifact",
       "manifestArtifactId": "baked-pre",
       "skipExpressionEvaluation": true,
-      "moniker": { "app": "jhanvicars" },
-      "trafficManagement": { "enabled": false, "options": { "enableTraffic": false } }
+      "moniker": {
+        "app": "jhanvicars"
+      },
+      "trafficManagement": {
+        "enabled": false,
+        "options": {
+          "enableTraffic": false
+        }
+      }
     },
     {
-      "refId": "4",
-      "requisiteStageRefIds": ["3"],
+      "refId": "6",
+      "requisiteStageRefIds": [
+        "5"
+      ],
       "type": "bakeManifest",
-      "name": "Bake apps (Deployments)",
+      "name": "Bake apps (Deployments, PDBs, HPAs)",
       "templateRenderer": "HELM3",
       "outputName": "jhanvi-cars-apps",
       "namespace": "jhanvi-cars",
@@ -108,7 +193,7 @@
           "account": "jhanvi-gitrepo",
           "artifact": {
             "type": "git/repo",
-            "reference": "https://github.com/jttadmin/jhanvi-cars-microservices.git",
+            "reference": "https://github.com/jcarsadmin/jhanvi-cars.git",
             "version": "${releaseTag}"
           }
         },
@@ -117,7 +202,7 @@
           "artifact": {
             "type": "github/file",
             "name": "helm/jhanvi-cars/values-eks.yaml",
-            "reference": "https://api.github.com/repos/jttadmin/jhanvi-cars-microservices/contents/helm/jhanvi-cars/values-eks.yaml",
+            "reference": "https://api.github.com/repos/jcarsadmin/jhanvi-cars/contents/helm/jhanvi-cars/values-eks.yaml",
             "version": "${releaseTag}"
           }
         }
@@ -132,15 +217,20 @@
         {
           "id": "baked-apps",
           "displayName": "baked-apps",
-          "matchArtifact": { "type": "embedded/base64", "name": "jhanvi-cars-apps" },
+          "matchArtifact": {
+            "type": "embedded/base64",
+            "name": "jhanvi-cars-apps"
+          },
           "useDefaultArtifact": false,
           "usePriorArtifact": false
         }
       ]
     },
     {
-      "refId": "5",
-      "requisiteStageRefIds": ["4"],
+      "refId": "7",
+      "requisiteStageRefIds": [
+        "6"
+      ],
       "type": "deployManifest",
       "name": "Deploy apps (rolling update)",
       "cloudProvider": "kubernetes",
@@ -148,8 +238,15 @@
       "source": "artifact",
       "manifestArtifactId": "baked-apps",
       "skipExpressionEvaluation": true,
-      "moniker": { "app": "jhanvicars" },
-      "trafficManagement": { "enabled": false, "options": { "enableTraffic": false } }
+      "moniker": {
+        "app": "jhanvicars"
+      },
+      "trafficManagement": {
+        "enabled": false,
+        "options": {
+          "enableTraffic": false
+        }
+      }
     }
   ]
 }

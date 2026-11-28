@@ -1,4 +1,4 @@
-{{- if include "jhanvi-cars.inLayer" (list . "pre") }}
+{{- if include "jhanvi-cars.inLayer" (list . "init") }}
 apiVersion: v1
 kind: ConfigMap
 metadata:

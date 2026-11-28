@@ -1,0 +1,45 @@
+# Production: executions in RDS MySQL (database orca), work queue in ElastiCache Redis.
+sql:
+  enabled: true
+  connectionPools:
+    default:
+      default: true
+      jdbcUrl: jdbc:mysql://${MYSQL_HOST}:3306/orca?sslMode=REQUIRED
+      user: orca
+      password: ${ORCA_DB_PASSWORD}
+      connectionTimeout: 5000
+      maxLifetime: 30000
+      maxPoolSize: 20
+  migration:
+    jdbcUrl: jdbc:mysql://${MYSQL_HOST}:3306/orca?sslMode=REQUIRED
+    user: orca
+    password: ${ORCA_DB_PASSWORD}
+
+executionRepository:
+  sql:
+    enabled: true
+  redis:
+    enabled: false
+
+monitor:
+  activeExecutions:
+    redis: false
+
+redis:
+  connection: ${REDIS_URL}
+
+keiko:
+  queue:
+    sql:
+      enabled: false
+    redis:
+      enabled: true
+
+queue:
+  zombieCheck:
+    enabled: true
+  pendingExecutionService:
+    sql:
+      enabled: false
+    redis:
+      enabled: true

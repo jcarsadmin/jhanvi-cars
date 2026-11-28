@@ -1,0 +1,33 @@
+# Gate: API under /api/v1 behind the ALB, GitHub OAuth login. Sessions: Redis (overlays/<mode>/storage/).
+
+server:
+  servlet:
+    context-path: /api/v1
+  tomcat:
+    httpsServerPort: X-Forwarded-Port
+    internalProxies: .*
+    protocolHeader: X-Forwarded-Proto
+    remoteIpHeader: X-Forwarded-For
+
+# GitHub OAuth app (GitHub → Settings → Developer settings → OAuth Apps):
+#   Homepage URL:  https://spinnaker.jhanvicars.in
+#   Callback URL:  https://spinnaker.jhanvicars.in/api/v1/login/oauth2/code/github
+#
+# Without Fiat, every user who can log in is effectively an admin, so login is limited to the
+# GitHub usernames in SPINNAKER_ALLOWED_GITHUB_USERS (a regex, e.g. /^(jcarsadmin|srinivas-b)$/).
+spring:
+  security:
+    oauth2:
+      client:
+        registration:
+          github:
+            client-id: ${GITHUB_OAUTH_CLIENT_ID}
+            client-secret: ${GITHUB_OAUTH_CLIENT_SECRET}
+            scope: read:user,user:email
+          userInfoMapping:
+            email: email
+            firstName: ""
+            lastName: name
+            username: login
+          userInfoRequirements:
+            login: ${SPINNAKER_ALLOWED_GITHUB_USERS}

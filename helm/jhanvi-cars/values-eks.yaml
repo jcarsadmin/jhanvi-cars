@@ -1,10 +1,58 @@
-# EKS overrides, layered on top of values.yaml by Spinnaker's Bake (Manifest) stage.
+# EKS production overlay. Spinnaker's Bake (Manifest) stages layer this on top of values.yaml.
 # Image tags stay in values.yaml (Jenkins bumps them there), so don't add images: here.
+#
+# Fill REPLACE_ME (externalDatabase.host) once from `terraform output rds_endpoint` in
+# infra/terraform/20-eks and commit. It stays the same across rebuilds (the hostname is
+# <identifier>.<account-specific id>.<region>.rds.amazonaws.com).
 
+# --- Database: Amazon RDS PostgreSQL 16 (Multi-AZ) ---------------------------
 postgres:
-  storage:
-    storageClass: gp3   # EBS gp3 (kubeadm used local-path)
-    size: 20Gi
+  enabled: false          # no in-cluster StatefulSet
 
+externalDatabase:
+  enabled: true
+  host: REPLACE_ME.ap-south-1.rds.amazonaws.com                                  # rds_endpoint
+  masterSecretKey: jhanvi-cars/prod/rds-master   # fixed-name secret made by Terraform (rds.tf)
+
+# --- Secrets: AWS Secrets Manager -> External Secrets -> jhanvi-cars-secrets ---
+externalSecrets:
+  enabled: true
+  appSecretKey: jhanvi-cars/prod/app
+
+# --- Ingress: one ALB, TLS with ACM, /api rewrite on the ALB --------------------
 ingress:
-  className: nginx
+  enabled: true
+  className: alb
+  controller: alb
+  hosts:
+    - jhanvicars.in
+    - www.jhanvicars.in
+  alb:
+    groupName: jhanvi-cars
+    scheme: internet-facing
+    certificateArn: ""    # empty = auto-discovered from the hosts (ACM cert covers jhanvicars.in, www, spinnaker)
+    wafAclArn: ""         # optional: AWS WAF web ACL ARN
+
+# --- Availability ---------------------------------------------------------------
+probes:
+  enabled: true
+
+topologySpread:
+  enabled: true           # spread replicas over 3 AZs and nodes
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+autoscaling:
+  enabled: true           # replicas are set by the HPA (min 2 per service)
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+
+podSecurity:
+  enforce: baseline       # warn/audit at "restricted"
+
+# --- Memcached stays in-cluster (cache only, safe to lose) ----------------------
+memcached:
+  enabled: true

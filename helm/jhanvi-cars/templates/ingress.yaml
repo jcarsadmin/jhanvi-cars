@@ -1,5 +1,6 @@
 {{- if include "jhanvi-cars.inLayer" (list . "pre") }}
-{{- if .Values.ingress.enabled }}
+{{- /* ingress-nginx (kubeadm cluster). On EKS, ingress-alb.yaml is used instead. */ -}}
+{{- if and .Values.ingress.enabled (ne (.Values.ingress.controller | default "nginx") "alb") }}
 
 apiVersion: networking.k8s.io/v1
 kind: Ingress

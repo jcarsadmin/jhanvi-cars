@@ -1,0 +1,2 @@
+redis:
+  connection: ${REDIS_URL}

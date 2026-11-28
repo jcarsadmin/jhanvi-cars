@@ -1,0 +1,32 @@
+# Production: caches and tasks in RDS MySQL (database clouddriver).
+sql:
+  enabled: true
+  taskRepository:
+    enabled: true
+  cache:
+    enabled: true
+    readBatchSize: 500
+    writeBatchSize: 300
+  scheduler:
+    enabled: true
+  unknown-agent-cleanup-agent:
+    enabled: true
+  connectionPools:
+    default:
+      default: true
+      jdbcUrl: jdbc:mysql://${MYSQL_HOST}:3306/clouddriver?sslMode=REQUIRED
+      user: clouddriver
+      password: ${CLOUDDRIVER_DB_PASSWORD}
+  migration:
+    jdbcUrl: jdbc:mysql://${MYSQL_HOST}:3306/clouddriver?sslMode=REQUIRED
+    user: clouddriver
+    password: ${CLOUDDRIVER_DB_PASSWORD}
+
+redis:
+  enabled: false
+  cache:
+    enabled: false
+  scheduler:
+    enabled: false
+  taskRepository:
+    enabled: false

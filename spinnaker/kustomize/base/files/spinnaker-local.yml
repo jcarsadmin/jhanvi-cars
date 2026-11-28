@@ -1,0 +1,14 @@
+# Shared by every JVM service. ${VAR} values come from the Secret spinnaker-secrets.
+# Storage (Redis / MySQL) is set per mode in overlays/<mode>/storage/.
+
+services:
+  deck:
+    baseUrl: https://spinnaker.jhanvicars.in
+  gate:
+    baseUrl: https://spinnaker.jhanvicars.in/api/v1
+  fiat:
+    enabled: false
+  kayenta:
+    enabled: false
+  keel:
+    enabled: false

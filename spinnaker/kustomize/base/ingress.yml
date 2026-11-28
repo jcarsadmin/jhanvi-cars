@@ -1,0 +1,35 @@
+# https://spinnaker.jhanvicars.in        -> deck (UI)
+# https://spinnaker.jhanvicars.in/api/v1 -> gate (API, GitHub login)
+#
+# Joins the app's ALB (group "jhanvi-cars"), so there is one load balancer for everything.
+# The group-level annotations below must be IDENTICAL to the app's
+# (helm/jhanvi-cars/templates/_helpers.tpl, jhanvi-cars.albCommonAnnotations) or the
+# AWS Load Balancer Controller rejects the group. The ACM certificate already covers
+# spinnaker.<domain> (infra/terraform/20-eks/secrets-acm.tf). Like the app's Ingress, no
+# certificate ARN: the controller discovers it from the hostname.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: spinnaker
+  annotations:
+    alb.ingress.kubernetes.io/group.name: "jhanvi-cars"
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+    alb.ingress.kubernetes.io/ssl-redirect: "443"
+    alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS13-1-2-2021-06
+    alb.ingress.kubernetes.io/load-balancer-attributes: "routing.http.drop_invalid_header_fields.enabled=true,idle_timeout.timeout_seconds=60"
+    alb.ingress.kubernetes.io/healthcheck-interval-seconds: "15"
+    alb.ingress.kubernetes.io/healthy-threshold-count: "2"
+spec:
+  ingressClassName: alb
+  rules:
+    - host: spinnaker.jhanvicars.in
+      http:
+        paths:
+          - path: /api/v1
+            pathType: Prefix
+            backend: { service: { name: gate, port: { number: 8084 } } }
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: deck, port: { number: 9000 } } }
