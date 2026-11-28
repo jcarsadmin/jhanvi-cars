@@ -95,6 +95,12 @@ variable "db_multi_az" {
 # AWS free credits / learning (see docs/platform.md, "Two modes").
 # ---------------------------------------------------------------------------
 
+variable "control_plane_log_types" {
+  description = "EKS control-plane logs sent to CloudWatch (billed per GB ingested). [] = none."
+  type        = list(string)
+  default     = ["api", "audit", "authenticator", "controllerManager", "scheduler"]
+}
+
 variable "enable_nat_gateway" {
   description = <<-EOT
     true  = nodes in private subnets, outbound through NAT (production)

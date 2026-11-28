@@ -30,6 +30,7 @@ Spinnaker deploys.
 | App database | RDS db.t4g.small, single AZ, wiped on `down.sh` | RDS db.t4g.medium Multi-AZ, deletion protection, 14-day backups |
 | Spinnaker | 1 replica each, in-cluster Redis | 2 replicas of core services, RDS MySQL + ElastiCache Redis |
 | Spinnaker pipelines | S3 (kept between sessions) | S3 |
+| EKS control-plane logs | Off (`control_plane_log_types = []`) | All five types in CloudWatch |
 | Jenkins | t3a.medium; saved as an AMI by `down.sh`, restored by `up.sh` | t3a.large |
 | Settings file | `20-eks/budget.tfvars.example` | `20-eks/terraform.tfvars.example` |
 | Spinnaker overlay | `spinnaker/kustomize/overlays/credits` | `spinnaker/kustomize/overlays/production` |

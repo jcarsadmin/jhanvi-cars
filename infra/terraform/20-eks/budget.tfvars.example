@@ -19,6 +19,10 @@ enable_interface_endpoints = false
 enable_flow_logs           = false
 log_retention_days         = 7
 
+# No EKS control-plane logs in CloudWatch (audit logs alone can cost dollars a day).
+# Turn on for a session you want to inspect, e.g. ["audit", "authenticator"].
+control_plane_log_types = []
+
 # Nodes: 3 Spot large (8 GiB). Diversified types make Spot interruptions rarer.
 # App (2 replicas each) + lean Spinnaker (1 replica each, overlays/credits) fit in ~20 GiB.
 node_capacity_type  = "SPOT"

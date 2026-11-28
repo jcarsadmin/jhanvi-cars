@@ -21,7 +21,9 @@ module "eks" {
   enable_cluster_creator_admin_permissions = true
 
   # Control-plane logs to CloudWatch: who did what (audit), who logged in (authenticator).
-  enabled_log_types                      = ["api", "audit", "authenticator", "controllerManager", "scheduler"]
+  # (CloudWatch ingestion is billed per GB; audit logs are the big one. Off in credits mode.)
+  enabled_log_types                      = var.control_plane_log_types
+  create_cloudwatch_log_group            = length(var.control_plane_log_types) > 0
   cloudwatch_log_group_retention_in_days = var.log_retention_days
 
   # Kubernetes Secrets are envelope-encrypted with a KMS key the module creates.
