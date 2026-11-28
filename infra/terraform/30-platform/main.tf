@@ -67,9 +67,9 @@ provider "helm" {
 }
 
 variable "cluster_autoscaler_image_tag" {
-  description = "Must match the cluster's Kubernetes minor version (1.36 -> v1.36.x)."
+  description = "Must match the cluster's Kubernetes minor version (1.35 -> v1.35.x)."
   type        = string
-  default     = "v1.36.0"
+  default     = "v1.35.0"
 }
 
 # ------------------------------------------------------ AWS LB Controller ----

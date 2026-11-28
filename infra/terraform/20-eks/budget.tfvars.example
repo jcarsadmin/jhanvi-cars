@@ -10,7 +10,7 @@
 
 region             = "ap-south-1"
 cluster_name       = "jhanvi-cars-prod"
-kubernetes_version = "1.36"
+kubernetes_version = "1.35"
 public_api_cidrs   = ["203.0.113.10/32"] # your IP: curl -s https://checkip.amazonaws.com
 
 # Network: no NAT gateway (nodes get public IPs), no interface endpoints, no flow logs

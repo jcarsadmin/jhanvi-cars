@@ -16,7 +16,7 @@ variable "cluster_name" {
 variable "kubernetes_version" {
   description = "Use the newest version in EKS standard support: aws eks describe-cluster-versions"
   type        = string
-  default     = "1.36"
+  default     = "1.35" # standard support until 27 Mar 2027; practise the upgrade to 1.36
 }
 
 variable "vpc_cidr" {

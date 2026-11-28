@@ -2,7 +2,7 @@
 
 region             = "ap-south-1"
 cluster_name       = "jhanvi-cars-prod"
-kubernetes_version = "1.36"
+kubernetes_version = "1.35"
 
 # Office / VPN egress IPs allowed to reach the public Kubernetes API
 public_api_cidrs = ["203.0.113.10/32"]
