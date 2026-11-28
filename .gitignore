@@ -44,3 +44,6 @@ scripts/fix_nginx_bookings.py
 
 # Timestamped local backups
 *.bak_*
+
+# Spinnaker deployer kubeconfig (contains a cluster token)
+*.kubeconfig

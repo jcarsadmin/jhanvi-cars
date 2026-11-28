@@ -202,3 +202,16 @@ secrets:
   databaseKeys:
     default: DATABASE_URL
     auth: AUTH_DATABASE_URL
+
+
+# Which resources to render. Argo CD and plain helm use "all".
+# Spinnaker bakes "pre" (config, DB, Services, migrations) then "apps" (Deployments).
+deploy:
+  layer: all
+
+
+migrations:
+  # true = Job name includes the image tag (needed when Spinnaker deploys; Argo CD uses hooks instead)
+  uniqueJobNames: false
+  # Seconds to keep finished migration Jobs (empty = keep forever)
+  ttlSecondsAfterFinished: ""

@@ -1,0 +1,39 @@
+# Identity Spinnaker (clouddriver) uses to deploy into the EKS cluster.
+#
+#   kubectl apply -f spinnaker/rbac.yaml
+#   ./spinnaker/make-kubeconfig.sh > spinnaker-eks.kubeconfig   # give this file to Halyard
+#
+# cluster-admin keeps the first setup simple (the chart creates its Namespace).
+# Tighten later: a Role in jhanvi-cars plus a ClusterRole for namespaces is enough.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: spinnaker
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: spinnaker-deployer
+  namespace: spinnaker
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: spinnaker-deployer-token
+  namespace: spinnaker
+  annotations:
+    kubernetes.io/service-account.name: spinnaker-deployer
+type: kubernetes.io/service-account-token
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: spinnaker-deployer
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-admin
+subjects:
+  - kind: ServiceAccount
+    name: spinnaker-deployer
+    namespace: spinnaker

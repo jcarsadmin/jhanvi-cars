@@ -1,3 +1,4 @@
+{{- if include "jhanvi-cars.inLayer" (list . "pre") }}
 {{- $root := . -}}
 
 
@@ -10,7 +11,13 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
+  {{- if ($root.Values.migrations).uniqueJobNames }}
+  # Spinnaker applies Jobs with kubectl, and a Job's spec is immutable, so each image
+  # tag gets its own Job (e.g. booking-migration-sha-61d7a29). Old ones expire via TTL.
+  name: {{ printf "%s-migration-%s" ($name | kebabcase) $image.tag | lower | trunc 63 | trimSuffix "-" }}
+  {{- else }}
   name: {{ $name | kebabcase }}-migration
+  {{- end }}
   namespace: {{ $root.Values.global.namespace }}
   labels:
     {{- include "jhanvi-cars.labels" $root | nindent 4 }}
@@ -25,6 +32,9 @@ metadata:
 
 spec:
   backoffLimit: 4
+  {{- with ($root.Values.migrations).ttlSecondsAfterFinished }}
+  ttlSecondsAfterFinished: {{ . }}
+  {{- end }}
 
   template:
     metadata:
@@ -79,5 +89,6 @@ spec:
             {{- end }}
 
 ---
+{{- end }}
 {{- end }}
 {{- end }}

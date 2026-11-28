@@ -1,5 +1,9 @@
 # CI/CD: GitHub Actions + Argo CD
 
+> Pushes to `main` are now built by Jenkins and deployed to EKS by Spinnaker — see
+> [jenkins-spinnaker.md](jenkins-spinnaker.md). This page covers the kubeadm cluster (Argo CD), which still
+> follows the image tags in `values.yaml`, and the GitHub Actions workflow (PR checks + manual fallback).
+
 Jhanvi Cars deploys with a GitOps flow. GitHub never connects to the cluster; Argo CD runs inside the
 cluster and pulls from Git.
 

@@ -1,6 +1,8 @@
+{{- if include "jhanvi-cars.inLayer" (list . "pre") }}
 apiVersion: v1
 kind: Namespace
 metadata:
   name: {{ .Values.global.namespace }}
   labels:
     {{- include "jhanvi-cars.labels" . | nindent 4 }}
+{{- end }}

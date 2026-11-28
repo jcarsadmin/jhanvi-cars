@@ -1,3 +1,4 @@
+{{- if include "jhanvi-cars.inLayer" (list . "pre") }}
 {{- if .Values.postgres.enabled }}
 
 apiVersion: v1
@@ -5,6 +6,9 @@ kind: ConfigMap
 metadata:
   name: postgres-init
   namespace: {{ .Values.global.namespace }}
+  annotations:
+    # Spinnaker would otherwise rename ConfigMaps to <name>-v000, -v001, ...
+    strategy.spinnaker.io/versioned: "false"
   labels:
     {{- include "jhanvi-cars.labels" . | nindent 4 }}
 
@@ -71,4 +75,5 @@ data:
       GRANT USAGE, CREATE ON SCHEMA public TO auth_user;
     EOSQL
 
+{{- end }}
 {{- end }}
