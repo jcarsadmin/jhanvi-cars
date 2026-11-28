@@ -18,6 +18,49 @@ Spinnaker deploys.
                                  └─ spinnaker.jhanvicars.in ─► Spinnaker UI / API
                                           │
                       RDS PostgreSQL 16 ◄─┘    Secrets Manager ──External Secrets──► K8s Secrets
+
+ Inside the cluster:
+   Redis (cache)   vehicle-service caches vehicle lookups (namespace jhanvi-cars, no persistence)
+   Kafka (broker)  auth-service, booking-service ──publish──► topic notification-requests
+                   ──consume──► notification-service ──► email         (namespace kafka, Strimzi)
+```
+
+## Redis and Kafka
+
+**Redis is the cache.** `vehicle-service` caches the vehicle list and single vehicles for 60
+seconds (`REDIS_URL`, `REDIS_TTL_SECONDS`). It's best-effort: if Redis is down, requests go
+straight to Postgres. Redis runs as a small Deployment in the app's namespace with an LRU limit of
+128 MB and no persistence (it's only a cache).
+
+**Kafka is the message broker for notifications.** `auth-service` (welcome email) and
+`booking-service` (booking emails) publish a message to the topic `notification-requests`;
+`notification-service` consumes it with the consumer group `notification-service` and sends the
+email. If notification-service is down or slow, messages wait in Kafka instead of being lost.
+
+- Message key = the notification's `idempotencyKey` (e.g. `booking:<id>:CONFIRMED`), so a
+  redelivered message never sends a second email.
+- Offsets are committed only after a message is handled (at-least-once). Malformed messages are
+  logged and skipped; database errors are retried.
+- `NOTIFICATIONS_TRANSPORT=http` switches back to direct HTTP calls (`helm/jhanvi-cars/values.yaml`
+  defaults to `http` for local runs; `values-eks.yaml` sets `kafka`).
+
+The Kafka cluster is platform infrastructure: the Strimzi operator (Terraform `30-platform`) and one
+KRaft node plus the topic (`infra/k8s/platform/kafka.yaml`, applied by `up.sh`), reachable at
+`jhanvi-kafka-kafka-bootstrap.kafka.svc:9092`. Storage is ephemeral, which suits practice. For
+production: 3 nodes, replication factor 3, persistent volumes, or Amazon MSK.
+
+Useful commands while a session is up:
+
+```bash
+kubectl -n kafka get kafka,kafkanodepool,kafkatopic
+# watch messages arrive
+kubectl -n kafka run kcat --rm -it --restart=Never --image=edenhill/kcat:1.7.1 -- \
+  -b jhanvi-kafka-kafka-bootstrap:9092 -t notification-requests -C -f 'key=%k  %s\n'
+# consumer lag of notification-service
+kubectl -n kafka exec jhanvi-kafka-dual-role-0 -- bin/kafka-consumer-groups.sh \
+  --bootstrap-server localhost:9092 --describe --group notification-service
+# Redis
+kubectl -n jhanvi-cars exec deploy/redis -- redis-cli --scan --pattern 'vehicle:*'
 ```
 
 ## Two modes
@@ -257,5 +300,5 @@ kubectl kustomize spinnaker/kustomize/overlays/credits | grep -c '^kind:'
 ```
 
 `init` should list the Namespace, ConfigMaps, ExternalSecrets, the `postgres` ExternalName Service and
-a `db-init-<hash>` Job; `pre` the Services, Memcached, the two ALB Ingresses and 7 migration Jobs;
+a `db-init-<hash>` Job; `pre` the Services, Redis, the two ALB Ingresses and 7 migration Jobs;
 `apps` the 9 Deployments, PDBs and HPAs.

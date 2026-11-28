@@ -8,8 +8,8 @@ import {
 } from "../repositories/vehicleRepository";
 
 import {
-  MemcachedService
-} from "../cache/memcachedService";
+  RedisCacheService
+} from "../cache/redisCacheService";
 
 import {
   validateDriverExists,
@@ -18,12 +18,12 @@ import {
 
 export class VehicleService {
 
-  private cache: MemcachedService;
+  private cache: RedisCacheService;
 
   constructor(
     private repository: VehicleRepository
   ) {
-    this.cache = new MemcachedService();
+    this.cache = new RedisCacheService();
   }
 
   async getAllVehicles(): Promise<Vehicle[]> {

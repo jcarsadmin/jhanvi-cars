@@ -21,9 +21,14 @@ data:
   PAYMENT_SERVICE_URL: "http://payment-service:{{ .Values.services.payment.port }}"
   NOTIFICATION_SERVICE_URL: "http://notification-service:{{ .Values.services.notification.port }}"
 
-  MEMCACHED_HOST: "{{ .Values.memcached.host }}"
-  MEMCACHED_PORT: "{{ .Values.memcached.port }}"
-  MEMCACHED_TTL_SECONDS: "{{ .Values.memcached.ttlSeconds }}"
+  # Cache (vehicle-service)
+  REDIS_URL: "redis://redis:6379"
+  REDIS_TTL_SECONDS: "{{ .Values.redis.ttlSeconds }}"
+
+  # Message broker (auth/booking publish, notification-service consumes)
+  NOTIFICATIONS_TRANSPORT: "{{ .Values.notifications.transport }}"
+  KAFKA_BROKERS: "{{ .Values.kafka.brokers }}"
+  KAFKA_NOTIFICATIONS_TOPIC: "{{ .Values.kafka.notificationsTopic }}"
 
   PROXY_TIMEOUT_MS: "5000"
 {{- end }}

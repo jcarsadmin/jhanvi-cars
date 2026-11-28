@@ -6,27 +6,12 @@ import {
   notificationService
 } from "../services/notificationService";
 
-const channelSchema =
-  z.enum(["EMAIL", "SMS", "PUSH"]);
+import {
+  channelSchema,
+  statusSchema,
+  createNotificationSchema
+} from "../validation/notificationSchemas";
 
-const statusSchema =
-  z.enum([
-    "PENDING",
-    "SENT",
-    "FAILED",
-    "READ"
-  ]);
-
-const createNotificationSchema = z.object({
-  userId: z.string().min(1),
-  bookingId: z.string().min(1).nullable().optional(),
-  channel: channelSchema,
-  title: z.string().min(1).max(200),
-  message: z.string().min(1).max(5000),
-  status: statusSchema.default("PENDING"),
-  recipient: z.string().min(1).max(320),
-  idempotencyKey: z.string().min(1).max(200).optional()
-});
 
 const updateNotificationSchema = z.object({
   userId: z.string().min(1),

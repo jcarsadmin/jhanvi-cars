@@ -53,6 +53,10 @@ autoscaling:
 podSecurity:
   enforce: baseline       # warn/audit at "restricted"
 
-# --- Memcached stays in-cluster (cache only, safe to lose) ----------------------
-memcached:
+# --- Redis (cache) stays in-cluster: safe to lose ---------------------------------
+redis:
   enabled: true
+
+# --- Notifications go through Kafka (Strimzi cluster in namespace "kafka") ---------
+notifications:
+  transport: kafka
